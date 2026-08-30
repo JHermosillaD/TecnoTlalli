@@ -1094,13 +1094,13 @@ export default function Home() {
             
             <div className="p-6 space-y-6 text-sm leading-relaxed" style={{ color: TEXT_MUTED }}>
               <section>
-                <h3 className="text-base font-medium mb-2" style={{ color: TEXT }}>El objetivo</h3>
+                <h3 className="text-base font-medium mb-2" style={{ color: TEXT }}>Objetivo</h3>
                 <p>
-                  TecnoTlalli es un proyecto de mapeo de código abierto que busca poner al alcance de todos una visualización del panorama tecnológico actual de México. 
-                  Al filtrar cuidadosamente los datos oficiales, se pretende resaltar dónde están ocurriendo las actividades de desarrollo tecnológico en el país, y qué tipos de empresas están involucradas.
+                  En náhuatl, "Tlalli" se traduce como "tierra", TecnoTlalli entonces representa la tierra de la tecnología. El nombre refleja la intención del proyecto de explorar el panorama tecnológico mexicano con datos reales y verificables, en lugar de en percepciones o narrativas subjetivas.  
+                  TecnoTlalli es un proyecto de mapeo de código abierto que busca poner al alcance de todos una visualización clara del panorama tecnológico actual de México. Filtrando los datos oficiales, el proyecto identifica dónde están ocurriendo realmente las actividades de desarrollo tecnológico en el país y qué tipo de empresas están involucradas.
                 </p>
                 <a 
-                  href="https://github.com/jhermosilla/TecnoTlalli" 
+                  href="https://github.com/jhermosillad/TecnoTlalli" 
                   target="_blank" 
                   rel="noopener noreferrer"
                   className="inline-flex items-center space-x-2 mt-3 px-4 py-2 rounded-sm font-medium transition-colors"
@@ -1114,11 +1114,11 @@ export default function Home() {
               <section>
                 <h3 className="text-base font-medium mb-2" style={{ color: TEXT }}>Metodología</h3>
                 <p>
-                  Los datos provienen del <strong style={{ color: TEXT }}>INEGI DENUE</strong> (Directorio Estadístico Nacional de Unidades Económicas). 
-                  Sin embargo, el INEGI emplea códigos SCIA/NAICS que terminan agrupando empresas tecnológicas junto con servicios tradicionales como contadores, fotógrafos y veterinarias.
+                  Los datos provienen del <strong style={{ color: TEXT }}>DENUE</strong> (Directorio Estadístico Nacional de Unidades Económicas), proveniente del <strong style={{ color: TEXT }}>INEGI</strong> (Instituto Nacional de Estadística y Geografía). 
+                  Sin embargo, el INEGI clasifica las actividades económicas mediante códigos SCIAN, un esquema que termina agrupando empresas tecnológicas junto con servicios tradicionales muy distintos, como despachos contables, servicios fotográficos, o veterinarias, bajo las mismas categorías.
                 </p>
                 <p className="mt-2">
-                  TecnoTlalli utiliza heurísticas basadas en Procesamiento de Lenguaje Natural (NLP) para limpiar, clasificar y resumir automáticamente miles de negocios, aislando el ecosistema tecnológico real del ruido o información no relevante.
+                  TecnoTlalli aplica heurísticas de Procesamiento de Lenguaje Natural (NLP) para limpiar, clasificar y resumir automáticamente miles de registros, separando el panorama tecnológico real del ruido o información no relevante.
                 </p>
               </section>
 
