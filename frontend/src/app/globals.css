@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+@theme {
+  --color-neon-pink: #ff00ff;
+  --color-neon-blue: #00ffff;
+  --color-neon-green: #39ff14;
+}
+
+@layer utilities {
+  .glass {
+    @apply bg-slate-900/70 backdrop-blur-md border border-slate-700/50 shadow-xl;
+  }
+  .map-dark-filter {
+    filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+  }
+  .marker-unfilter {
+    filter: invert(100%) hue-rotate(180deg) brightness(105%) contrast(110%);
+  }
+}

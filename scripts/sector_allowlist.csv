@@ -1,0 +1,111 @@
+sector_name,count,tag
+Escuelas de educación primaria del sector público,34614,Drop
+Escuelas de educación preescolar del sector público,28350,Drop
+Bufetes jurídicos,26194,Drop
+Servicios de contabilidad y auditoría,16356,Drop
+Servicios veterinarios para mascotas prestados por el sector privado,15983,Drop
+Servicios de fotografía y videograbación,10171,Ambiguous
+Escuelas de educación secundaria general del sector público,9089,Drop
+Escuelas de deporte del sector privado,9081,Drop
+Escuelas de educación preescolar del sector privado,7743,Drop
+Escuelas del sector privado que combinan diversos niveles de educación,7316,Drop
+Escuelas de educación media superior del sector público,6673,Drop
+Escuelas de arte del sector privado,6348,Drop
+Operadores de servicios de telecomunicaciones alámbricas,6143,Tech
+Servicios de consultoría en administración,5373,Drop
+Servicios de profesores particulares,5322,Drop
+Diseño gráfico,5310,Ambiguous
+Escuelas de educación superior del sector privado,4914,Drop
+Servicios de apoyo para efectuar trámites legales,4692,Drop
+Bibliotecas y archivos del sector público,4414,Drop
+Escuelas del sector público de educación para necesidades especiales,4189,Drop
+Notarías públicas,4088,Drop
+Servicios de arquitectura,3609,Drop
+Escuelas de educación superior del sector público,3444,Drop
+Escuelas del sector privado dedicadas a la enseñanza de oficios,3340,Drop
+Escuelas de educación secundaria técnica del sector público,3091,Drop
+Servicios de diseño de sistemas de cómputo y servicios relacionados,3059,Tech
+Escuelas de idiomas del sector privado,2967,Drop
+Otros servicios de telecomunicaciones,2965,Tech
+Agencias de publicidad,2945,Ambiguous
+Servicios de ingeniería,2764,Ambiguous
+Escuelas de educación primaria del sector privado,2664,Drop
+Escuelas del sector público que combinan diversos niveles de educación,2662,Drop
+Servicios de rotulación y otros servicios de publicidad,2400,Ambiguous
+Escuelas de educación media superior del sector privado,2373,Drop
+Operadores de servicios de telecomunicaciones inalámbricas,1991,Tech
+Estaciones de transmisión de programas de radio,1414,Ambiguous
+Otros servicios educativos proporcionados por el sector privado,1074,Drop
+Exhibición de películas y otros materiales audiovisuales,1030,Drop
+Escuelas del sector público dedicadas a la enseñanza de oficios,1023,Drop
+Otros servicios de consultoría científica y técnica,887,Ambiguous
+Laboratorios de pruebas,856,Drop
+Diseño y decoración de interiores,839,Ambiguous
+Escuelas de educación secundaria general del sector privado,767,Drop
+Servicios de consultoría en medio ambiente,747,Drop
+Servicios de dibujo,654,Drop
+Otros servicios relacionados con la contabilidad,580,Drop
+Escuelas del sector privado de educación para necesidades especiales,575,Drop
+Escuelas de computación del sector privado,559,Tech
+Agencias de anuncios publicitarios,495,Drop
+Servicios veterinarios para la ganadería prestados por el sector privado,447,Drop
+Otros servicios educativos proporcionados por el sector público,430,Drop
+Escuelas de educación técnica superior del sector privado,430,Drop
+Diseño de modas y otros diseños especializados,425,Ambiguous
+Escuelas de arte del sector público,398,Drop
+Edición de periódicos integrada con la impresión,376,Ambiguous
+Bibliotecas y archivos del sector privado,353,Drop
+Diseño industrial,349,Ambiguous
+"Servicios de investigación científica y desarrollo en ciencias naturales y exactas, ingeniería, y ciencias de la vida, prestados por el sector privado",286,Ambiguous
+Servicios de levantamiento geofísico,285,Drop
+Servicios de inspección de edificios,264,Drop
+Escuelas de educación media técnica terminal del sector privado,260,Drop
+Servicios de elaboración de mapas,255,Drop
+Escuelas de deporte del sector público,237,Drop
+Edición de periódicos en formato electrónico,213,Tech
+Estaciones de transmisión de programas de televisión,210,Ambiguous
+"Servicios de investigación científica y desarrollo en ciencias naturales y exactas, ingeniería, y ciencias de la vida, prestados por el sector público",196,Ambiguous
+Servicios veterinarios para mascotas prestados por el sector público,194,Drop
+Servicios de investigación de mercados y encuestas de opinión pública,192,Drop
+"Procesamiento electrónico de información, hospedaje y otros servicios relacionados",190,Tech
+"Servicios de distribución de audio y video en tiempo real (streaming), redes sociales, cadenas de radio y televisión y otros proveedores de contenido",185,Ambiguous
+Servicios de arquitectura de paisaje y urbanismo,171,Drop
+"Otros servicios profesionales, científicos y técnicos",146,Drop
+Grabación de discos compactos (CD) y de video digital (DVD) o casetes musicales,129,Ambiguous
+Escuelas de educación técnica superior del sector público,122,Drop
+Distribución de material publicitario,120,Drop
+"Producción de videoclips, comerciales y otros materiales audiovisuales",117,Ambiguous
+Escuelas de idiomas del sector público,114,Drop
+Edición de libros en formato electrónico,110,Tech
+Escuelas para la capacitación de ejecutivos del sector privado,104,Drop
+Agencias de relaciones públicas,104,Drop
+Servicios de traducción e interpretación,104,Drop
+Operadores de servicios de telecomunicaciones vía satélite,99,Tech
+Edición de software,96,Tech
+Producción de programas para la televisión,90,Ambiguous
+Edición de otros materiales integrada con la impresión,89,Ambiguous
+Edición de libros integrada con la impresión,89,Ambiguous
+Edición de revistas y otras publicaciones periódicas en formato electrónico,87,Tech
+Producción de películas,84,Drop
+"Servicios de investigación científica y desarrollo en ciencias sociales y humanidades, prestados por el sector público",83,Ambiguous
+Escuelas comerciales y secretariales del sector privado,77,Drop
+Servicios de apoyo a la educación,74,Drop
+Agencias de correo directo,70,Drop
+Edición de otros materiales en formato electrónico,64,Tech
+Escuelas de computación del sector público,64,Tech
+Edición de revistas y otras publicaciones periódicas integrada con la impresión,58,Ambiguous
+Portales de búsqueda en la red y otros servicios de suministro de información,56,Tech
+Agencias de representación de medios,55,Drop
+"Servicios de investigación científica y desarrollo en ciencias sociales y humanidades, prestados por el sector privado",45,Ambiguous
+Productoras y distribuidoras discográficas,44,Drop
+Escuelas de educación media técnica terminal del sector público,41,Drop
+Otros servicios de grabación del sonido,41,Drop
+Escuelas de educación secundaria técnica del sector privado,31,Drop
+Editoras de música,30,Drop
+Servicios de postproducción y otros servicios para la industria fílmica y del video,27,Ambiguous
+Agencias de compra de medios a petición del cliente,16,Drop
+Distribución de películas y de otros materiales audiovisuales,12,Drop
+Escuelas comerciales y secretariales del sector público,11,Drop
+Servicios veterinarios para la ganadería prestados por el sector público,8,Drop
+Edición de directorios y listas de correo en formato electrónico,8,Tech
+Edición de directorios y listas de correo integrada con la impresión,4,Ambiguous

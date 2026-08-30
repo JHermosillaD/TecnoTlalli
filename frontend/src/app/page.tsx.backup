@@ -1,0 +1,62 @@
+"use client";
+
+import { useState, useEffect, useRef, useMemo } from "react";
+import MapGL, { Marker, NavigationControl, GeolocateControl } from "react-map-gl/maplibre";
+import { Space_Grotesk, Inter, IBM_Plex_Mono } from "next/font/google";
+import { Search, MapPin, Building2, Globe, ChevronRight, X, Compass, Layers, Info, AlertTriangle, Navigation, Filter, Check } from "lucide-react";
+import "maplibre-gl/dist/maplibre-gl.css";
+
+// Type pairing: a geometric display face for the brand, a clean UI face for
+// body copy, and a monospace face reserved for anything numeric — counts,
+// sector codes, coordinates, IDs — so data reads as data.
+const display = Space_Grotesk({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-display" });
+const body = Inter({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-body" });
+const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-mono" });
+
+// Palette — obsidian ground, turquoise for stable/default state, copper for
+// active/selected state. Pulled from Mesoamerican material culture rather
+// than a generic dark-dashboard neon pair.
+const INK = "#0A0A0C";
+const PANEL = "#15161B";
+const PANEL_RAISED = "#1B1D23";
+const HAIRLINE = "#2A2C34";
+const TEXT = "#EDEBE6";
+const TEXT_MUTED = "#9A9CA6";
+const TEXT_FAINT = "#65676F";
+const TURQUOISE = "#8B5CF6";
+const TURQUOISE_DIM = "rgba(139,92,246,0.14)";
+const COPPER = "#C4762B";
+const COPPER_DIM = "rgba(196,118,43,0.16)";
+
+interface Company {
+  denue_id: string;
+  name: string;
+  sector_code: string;
+  sector_name: string;
+  state_name: string;
+  mun_name: string;
+  latitude: number;
+  longitude: number;
+  niche?: string;
+  ai_summary?: string;
+  website?: string;
+}
+
+function deg2rad(deg: number) {
+  return deg * (Math.PI/180);
+}
+
+function getDistanceFromLatLonInKm(lat1: number, lon1: number, lat2: number, lon2: number) {
+  const R = 6371; // Radius of the earth in km
+  const dLat = deg2rad(lat2 - lat1);  
+  const dLon = deg2rad(lon2 - lon1); 
+  const a = 
+    Math.sin(dLat/2) * Math.sin(dLat/2) +
+    Math.cos(deg2rad(lat1)) * Math.cos(deg2rad(lat2)) * 
+    Math.sin(dLon/2) * Math.sin(dLon/2); 
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)); 
+  return R * c; 
+}
+
+The above content does NOT show the entire file contents. If you need to view any lines of the file which were not shown to complete your task, call this tool again to view those lines.
+
