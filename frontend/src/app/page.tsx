@@ -413,17 +413,19 @@ export default function Home() {
   const mapStyle = {
     version: 8 as const,
     sources: {
-      stadia_dark: {
+      carto_dark: {
         type: "raster" as const,
         tiles: [
-          "https://tiles.stadiamaps.com/tiles/alidade_smooth/{z}/{x}/{y}.png"
+          "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
+          "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
+          "https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png"
         ],
         tileSize: 256,
-        attribution: '&copy; Stadia Maps, &copy; OpenMapTiles &copy; OpenStreetMap contributors',
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
         maxzoom: 20,
       },
     },
-    layers: [{ id: "stadia-dark", type: "raster" as const, source: "stadia_dark" }],
+    layers: [{ id: "carto-dark", type: "raster" as const, source: "carto_dark" }],
   };
 
   return (
