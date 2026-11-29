@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Depends, Query
+from fastapi import FastAPI, Depends, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import func, cast, text
@@ -49,12 +49,15 @@ class PolygonRequest(BaseModel):
 
 @app.get("/companies", response_model=List[CompanyResponse])
 def get_companies(
+    response: Response,
     sector_code: Optional[str] = None,
     city: Optional[str] = None,
     name: Optional[str] = None,
     limit: int = 100,
     db: Session = Depends(get_db)
 ):
+    if response is not None and hasattr(response, "headers"):
+        response.headers["Cache-Control"] = "public, max-age=3600, stale-while-revalidate=86400"
     query = db.query(Company)
     
     if sector_code:
@@ -79,7 +82,9 @@ def get_companies(
     return query.limit(limit).all()
 
 @app.get("/cities", response_model=List[str])
-def get_cities(db: Session = Depends(get_db)):
+def get_cities(response: Response, db: Session = Depends(get_db)):
+    if response is not None and hasattr(response, "headers"):
+        response.headers["Cache-Control"] = "public, max-age=3600, stale-while-revalidate=86400"
     mun_names = db.query(Company.mun_name).distinct().filter(Company.mun_name.isnot(None)).all()
     state_names = db.query(Company.state_name).distinct().filter(Company.state_name.isnot(None)).all()
     
