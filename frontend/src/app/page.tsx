@@ -249,11 +249,20 @@ export default function Home() {
 
   useEffect(() => {
     const fetchCities = async () => {
-      try {
-        const res = await fetch(`/api/cities`);
-        if (res.ok) setAvailableCities(await res.json());
-      } catch (err) {
-        console.error("Failed to fetch cities", err);
+      for (let attempt = 0; attempt < 4; attempt++) {
+        try {
+          const res = await fetch(`/api/cities`);
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data)) {
+              setAvailableCities(data);
+              return;
+            }
+          }
+        } catch (err) {
+          console.error("Failed to fetch cities", err);
+        }
+        await new Promise((r) => setTimeout(r, 4000));
       }
     };
     fetchCities();
@@ -264,11 +273,26 @@ export default function Home() {
     setSeleccionadoCompany(null);
     setSectorFilter([]);
     try {
-      const url = city ? `/api/companies?city=${city}&limit=50000` : `/api/companies?limit=50000`;
-      const res = await fetch(url);
-      setCompanies(await res.json());
-    } catch (err) {
-      console.error(err);
+      const url = city
+        ? `/api/companies?city=${encodeURIComponent(city)}&limit=50000`
+        : `/api/companies?limit=50000`;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        try {
+          const res = await fetch(url);
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data)) {
+              setCompanies(data);
+              return;
+            }
+          }
+        } catch (err) {
+          console.error("Attempt failed:", err);
+        }
+        if (attempt < 3) {
+          await new Promise((r) => setTimeout(r, 4000));
+        }
+      }
     } finally {
       setLoading(false);
     }
