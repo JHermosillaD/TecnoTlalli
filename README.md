@@ -7,7 +7,7 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-005571?style=for-the-badge&logo=fastapi)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&logo=postgresql&logoColor=white)
 
-En náhuatl, "Tlalli" se traduce como "tierra", **TecnoTlalli** entonces representa la tierra de la tecnología. El nombre refleja la intención del proyecto de explorar el panorama tecnológico mexicano con datos reales y verificables, en lugar de en percepciones o narrativas subjetivas. TecnoTlalli es un proyecto de mapeo de código abierto que busca poner al alcance de todos una visualización clara del panorama tecnológico actual de México. Filtrando los datos oficiales, el proyecto identifica dónde están ocurriendo realmente las actividades de desarrollo tecnológico en el país y qué tipo de empresas están involucradas.
+En náhuatl, "Tlalli" se traduce como "tierra"; **TecnoTlalli** representa entonces la tierra de la tecnología. El proyecto es una plataforma de mapeo de código abierto enfocada específicamente en visualizar dónde ocurre realmente la **industria privada de alta ingeniería, inteligencia artificial, robótica, electrónica avanzada y desarrollo tecnológico de escala en México**, utilizando datos abiertos verificables y descartando micro-comercios, sucursales operativas, academia y servicios tradicionales.
 
 ## Tecnologías empleadas
 
@@ -23,45 +23,43 @@ En náhuatl, "Tlalli" se traduce como "tierra", **TecnoTlalli** entonces represe
 * **ORM:** SQLAlchemy con GeoAlchemy2 
 * **Validación de Datos:** Pydantic
 
-### Base de Datos
+### Base de Datos y Clasificación IA
 * **Base de Datos:** PostgreSQL con la extensión PostGIS (Alojado en Neon)
-* **NLP:** `sentence-transformers` utilizando el modelo `paraphrase-multilingual-MiniLM-L12-v2`.
+* **Motor LLM Local (V4):** `Qwen/Qwen3-8B` (cuantizado a 4 bits NF4) fundamentado con metadatos web en vivo y reglas deterministas anti-alucinación.
 
 ## Fuentes de Datos
 
 Referencias fundamentales para la extracción y clasificación de datos:
 
 - **INEGI (Instituto Nacional de Estadística y Geografía):**
-  - **DENUE** *(Directorio Estadístico Nacional de Unidades Económicas)*: Utilizado para mapear todas las unidades económicas registradas en México. Descargado mediante CSV/shapefiles masivos desde el portal del INEGI.
-  - **SCIAN** *(Sistema de Clasificación Industrial de América del Norte)*: Estándar oficial de clasificación utilizado por el INEGI. Específicamente los Sectores 51, 54, 56 y 61 correspondientes a servicios tecnológicos y profesionales ([ver más](https://www.inegi.org.mx/app/scian/)).
+  - **DENUE** *(Directorio Estadístico Nacional de Unidades Económicas)*: Utilizado para mapear las unidades económicas activas en los 32 estados de México mediante archivos CSV masivos oficiales.
+  - **SCIAN** *(Sistema de Clasificación Industrial de América del Norte)*: Estándar oficial de clasificación industrial utilizado para extraer clases específicas de los sectores **31-33, 48-49, 51, 52, 54 y 55** ([ver más](https://www.inegi.org.mx/app/scian/)).
+- **SECIHTI / SISNAI (Sistema Nacional de Información):**
+  - **RENIECYT** *(Registro Nacional de Instituciones y Empresas Científicas y Tecnológicas — Padrón vigente a marzo de 2024)*: Utilizado para cruzar razones sociales de empresas privadas con actividades formalmente acreditadas de Investigación, Desarrollo Tecnológico e Innovación (I+D+i), rescatando *startups* científicas y de alta ingeniería sin contaminar el mapa con micro-comercios ([ver más](https://sisnai.secihti.mx/acceso-abierto/enlaces-externos/organizaciones-y-empresas/)).
 
-## Pipeline
+## Pipeline (Arquitectura V4)
 
-### 1. Extracción
-Los datos sin procesar se extraen del DENUE filtrando los siguientes sectores:
-- **Sector 51:** Información en medios masivos (Procesamiento de datos, alojamiento web, software).
-- **Sector 54:** Servicios profesionales, científicos y técnicos (Diseño de sistemas de cómputo, consultoría).
-- **Sector 56:** Servicios de apoyo a los negocios y manejo de residuos.
-- **Sector 61:** Servicios educativos (Escuelas de computación y capacitación de sistemas).
+### 1. Agrupación Empresarial, Cruce RENIECYT y Filtrado Censal (`scripts/v4_stages_0_to_4.py`)
+El pipeline procesa los paquetes nacionales del DENUE (`31-33`, `43`, `48-49`, `51`, `52`, `54` y `55`), agrupa filiales de un mismo grupo corporativo mediante `clee[20:26]`, cruza razones sociales normalizadas contra el padrón vigente de empresas privadas del **RENIECYT (marzo 2024)**, aplica filtros por tamaño (`per_ocu`), bloquea centros comerciales (`tipoCenCom`), sucursales bancarias, obra civil, escuelas e instalaciones auxiliares (bodegas, comedores, deportivos), y extrae concurrentemente `<title>`, `<meta description>` y encabezados de los dominios corporativos (`www` y `correoelec`).
 
-### 2. Carga
-Un script (`scripts/etl_denue.py`) limpia los archivos y sube los datos a PostgreSQL. Transforma las coordenadas en objetos de PostGIS para permitir consultas geográficas.
+### 2. Clasificación con LLM Cuantizado (`notebooks/TecnoTlalli_V4_Stage5_Colab_T4.ipynb`)
+Los candidatos enriquecidos (~4,268 unidades) se evalúan con **`Qwen/Qwen3-8B` (4-bit NF4)** produciendo un esquema JSON estricto con clases explícitas de abstención (`out_of_scope` y `unknown`) para descartar falsos positivos (laboratorios clínicos/alimentarios, ferreterías, comercializadoras) y asignar cada empresa válida a **6 verticales industriales** y **4 tipos de sitio (`site_type`)**:
+- **`ia-datos`** *(IA, Datos y Software)*
+- **`automatizacion-robotica`** *(Automatización y Robótica)*
+- **`automotriz-aeroespacial`** *(Automotriz y Aeroespacial)*
+- **`electronica`** *(Electrónica y Embebidos)*
+- **`logistica-retail`** *(Logística y Retail Tech)*
+- **`fintech-telecom`** *(FinTech y Telecom)*
 
-### 3. Categorización
-Las clasificaciones oficiales del SCIAN suelen ser ambiguas para comprender los nichos modernos. Por ello, se ejecuta un script de categorización (`scripts/enrich_companies_v2.py`):
-1. Utilizando el modelo `paraphrase-multilingual-MiniLM-L12-v2`, se analiza el nombre de la empresa y la descripción de su actividad económica, convirtiéndolos en *embeddings*.
-2. Las empresas extraídas son filtradas y re-clasificadas dentro de un catálogo definido:
-   - *Consultoría y Soporte TI*
-   - *Desarrollo de Software a la Medida*
-   - *Software B2B y SaaS*
-   - *Automatización Industrial y Robótica*
-   - *Educación Tecnológica (EdTech)*
-   - *Tecnología Gubernamental (GovTech)*
-   - *(Se descartan los falsos positivos comerciales como cibercafés, fotocopiadoras o marketing general).*
-3. Sólo se presentan las empresas que superan un umbral de confianza.
+### 3. Niveles de Confianza y Trazabilidad (`scripts/v4_stage6_finalize.py`)
+Cada establecimiento validado recibe trazabilidad explícita (`why_included`) y se separa automáticamente en **`Tier 1 (Alta Confianza)`** (respaldado por $\ge 2$ señales independientes; visible por defecto en el mapa) y **`Tier 2 (Exploratoria)`** (activable opcionalmente desde el menú de filtros), indexándose en PostgreSQL/PostGIS (`SRID 4326`).
 
-### 4. Despliegue
-El frontend de Next.js consulta los datos pre-categorizados a través del backend de FastAPI. A medida que el usuario navega por el mapa, decenas de miles de empresas se agrupan de forma dinámica, permitiendo identificar rápidamente las zonas de innovación, como clústeres.
+## Limitaciones Metodológicas
+
+1. **Clasificación automatizada sin auditoría manual exhaustiva:** El filtrado y etiquetado operan mediante reglas deterministas censales, cruce con RENIECYT, metadatos de portadas web e inferencia LLM local; la certidumbre se comunica mediante niveles *Tier 1* vs. *Tier 2*.
+2. **Sesgo frente a startups 100% remotas:** El DENUE contabiliza personal físico en sitio, por lo que equipos remotos pequeños (0–5 personas) pueden no figurar salvo que estén inscritos en RENIECYT.
+3. **Tope censal de plantilla (`251 y más personas`):** El INEGI agrupa en el mismo estrato plantas de 300 empleados y campus de 5,000; se recomienda apoyarse en la etiqueta de tipo de sitio (*Centro I+D / Diseño*, *Hub de Software*, *Manufactura Avanzada*).
+4. **Desfase temporal de registros:** Los datos reflejan cortes periódicos del DENUE y el corte público de marzo de 2024 del RENIECYT.
 
 ## Ejecutar el Proyecto de Forma Local
 
