@@ -26,6 +26,8 @@ app.add_middleware(
 class CompanyResponse(BaseModel):
     denue_id: str
     name: Optional[str] = None
+    legal_name: Optional[str] = None
+    company_size: Optional[str] = None
     sector_code: Optional[str] = None
     sector_name: Optional[str] = None
     state_name: Optional[str] = None
@@ -34,6 +36,10 @@ class CompanyResponse(BaseModel):
     longitude: Optional[float] = None
     niche: Optional[str] = None
     confidence_score: Optional[float] = None
+    site_type: Optional[str] = None
+    tech_relevance: Optional[str] = None
+    confidence_tier: Optional[str] = None
+    why_included: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -62,7 +68,13 @@ def get_companies(
             )
         )
     if name:
-        query = query.filter(Company.name.ilike(f"%{name}%"))
+        from sqlalchemy import or_
+        query = query.filter(
+            or_(
+                Company.name.ilike(f"%{name}%"),
+                Company.legal_name.ilike(f"%{name}%")
+            )
+        )
         
     return query.limit(limit).all()
 

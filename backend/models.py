@@ -10,6 +10,7 @@ class Company(Base):
     legal_name = Column(String)
     sector_code = Column(String)
     sector_name = Column(String)
+    company_size = Column(String)
     street_type = Column(String)
     street_name = Column(String)
     ext_number = Column(String)
@@ -27,6 +28,10 @@ class Company(Base):
     
     geom = Column(Geometry('POINT', srid=4326))
     
-    # Enrichment columns (Phase 3 V2)
+    # Enrichment columns (V4)
     niche = Column(String)
     confidence_score = Column(Float)
+    site_type = Column(String)
+    tech_relevance = Column(String)
+    confidence_tier = Column(String)
+    why_included = Column(String)
