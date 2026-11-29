@@ -1,122 +1,79 @@
 # TecnoTlalli
 
-![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)
-![Next.js](https://img.shields.io/badge/Next.js-black?style=for-the-badge&logo=next.js&logoColor=white)
-![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
-![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-005571?style=for-the-badge&logo=fastapi)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&logo=postgresql&logoColor=white)
+![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)
+![Next.js](https://img.shields.io/badge/Next.js-101010?style=flat-square&logo=next.js&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-005571?style=flat-square&logo=fastapi)
+![PostgreSQL](https://img.shields.io/badge/PostGIS-316192?style=flat-square&logo=postgresql&logoColor=white)
 
-En náhuatl, "Tlalli" se traduce como "tierra"; **TecnoTlalli** representa entonces la tierra de la tecnología. El proyecto es una plataforma de mapeo de código abierto enfocada específicamente en visualizar dónde ocurre realmente la **industria privada de alta ingeniería, inteligencia artificial, robótica, electrónica avanzada y desarrollo tecnológico de escala en México**, utilizando datos abiertos verificables y descartando micro-comercios, sucursales operativas, academia y servicios tradicionales.
+> En náhuatl, *tlalli* significa tierra, **TecnoTlalli** es la tierra de la tecnología.
 
-## Tecnologías empleadas
+Cuando buscas dónde hay industria tecnológica en México dentro de fuentes públicas, todo aparece mezclado: un taller de reparación de celulares o una sucursal bancaria pueden compartir categoría con un centro de diseño aeroespacial. TecnoTlalli nació para separar ese ruido y mostrar en un mapa de código abierto dónde están las empresas privadas que desarrollan software, inteligencia artificial, electrónica, automatización e ingeniería avanzada en el país.
 
-### Frontend
-* **Framework:** Next.js (React)
-* **Estilos:** TailwindCSS
-* **Motor de Mapas:** MapLibre GL JS
-* **Iconos:** Lucide React
+Puedes explorar el mapa en vivo en **[tecnotlalli.vercel.app](https://tecnotlalli.vercel.app)**.
 
-### Backend
-* **API Framework:** FastAPI
-* **Servidor:** Uvicorn
-* **ORM:** SQLAlchemy con GeoAlchemy2 
-* **Validación de Datos:** Pydantic
+---
 
-### Base de Datos y Clasificación IA
-* **Base de Datos:** PostgreSQL con la extensión PostGIS (Alojado en Neon)
-* **Motor LLM Local (V4):** `Qwen/Qwen3-8B` (cuantizado a 4 bits NF4) fundamentado con metadatos web en vivo y reglas deterministas anti-alucinación.
+## Cómo funciona
 
-## Fuentes de Datos
+<p align="center">
+  <img src="docs/pipeline.svg" alt="Proceso de datos de TecnoTlalli" width="100%" />
+</p>
 
-Referencias fundamentales para la extracción y clasificación de datos:
+Todo parte de dos fuentes públicas mexicanas: el directorio [DENUE](https://www.inegi.org.mx/app/mapa/denue/) del INEGI (tomando únicamente ramas industriales y tecnológicas del catálogo [SCIAN](https://www.inegi.org.mx/app/scian/)) y el padrón [RENIECYT](https://sisnai.secihti.mx/acceso-abierto/enlaces-externos/organizaciones-y-empresas/) de la SECIHTI, que registra empresas con actividad acreditada de investigación y desarrollo. A partir de esos registros en crudo, se descartan comercios minoristas, escuelas, plazas comerciales y oficinas administrativas, además de agrupar filiales de un mismo grupo empresarial y consultar los sitios web disponibles para recuperar contexto real sobre qué hace cada lugar.
 
-- **INEGI (Instituto Nacional de Estadística y Geografía):**
-  - **DENUE** *(Directorio Estadístico Nacional de Unidades Económicas)*: Utilizado para mapear las unidades económicas activas en los 32 estados de México mediante archivos CSV masivos oficiales.
-  - **SCIAN** *(Sistema de Clasificación Industrial de América del Norte)*: Estándar oficial de clasificación industrial utilizado para extraer clases específicas de los sectores **31-33, 48-49, 51, 52, 54 y 55** ([ver más](https://www.inegi.org.mx/app/scian/)).
-- **SECIHTI / SISNAI (Sistema Nacional de Información):**
-  - **RENIECYT** *(Registro Nacional de Instituciones y Empresas Científicas y Tecnológicas — Padrón vigente a marzo de 2024)*: Utilizado para cruzar razones sociales de empresas privadas con actividades formalmente acreditadas de Investigación, Desarrollo Tecnológico e Innovación (I+D+i), rescatando *startups* científicas y de alta ingeniería sin contaminar el mapa con micro-comercios ([ver más](https://sisnai.secihti.mx/acceso-abierto/enlaces-externos/organizaciones-y-empresas/)).
+Con esa información, un modelo de lenguaje abierto (`Qwen3-8B`) clasifica cada establecimiento en uno de seis sectores: IA y software, automatización y robótica, automotriz y aeroespacial, electrónica y embebidos, logística/retail tech, o fintech y telecomunicaciones. Según cuántas señales independientes respaldan a cada empresa, el mapa las muestra por defecto como **Tier 1** (mayor certeza) o permite activar las **Tier 2** como capa exploratoria desde los filtros.
 
-## Pipeline (Arquitectura V4)
+Respecto a la plataforma web, los datos viven en PostgreSQL con PostGIS y se sirven mediante una API ligera en FastAPI. El mapa está construido con Next.js, Tailwind CSS, MapLibre GL y deck.gl, permitiendo alternar entre una vista plana en 2D y una vista 3D donde la altura y el color reflejan la concentración regional, el sector y el tamaño de cada planta o instalaciones.
 
-### 1. Agrupación Empresarial, Cruce RENIECYT y Filtrado Censal (`scripts/v4_stages_0_to_4.py`)
-El pipeline procesa los paquetes nacionales del DENUE (`31-33`, `43`, `48-49`, `51`, `52`, `54` y `55`), agrupa filiales de un mismo grupo corporativo mediante `clee[20:26]`, cruza razones sociales normalizadas contra el padrón vigente de empresas privadas del **RENIECYT (marzo 2024)**, aplica filtros por tamaño (`per_ocu`), bloquea centros comerciales (`tipoCenCom`), sucursales bancarias, obra civil, escuelas e instalaciones auxiliares (bodegas, comedores, deportivos), y extrae concurrentemente `<title>`, `<meta description>` y encabezados de los dominios corporativos (`www` y `correoelec`).
+## Alcance y limitaciones
 
-### 2. Clasificación con LLM Cuantizado (`notebooks/TecnoTlalli_V4_Stage5_Colab_T4.ipynb`)
-Los candidatos enriquecidos (~4,268 unidades) se evalúan con **`Qwen/Qwen3-8B` (4-bit NF4)** produciendo un esquema JSON estricto con clases explícitas de abstención (`out_of_scope` y `unknown`) para descartar falsos positivos (laboratorios clínicos/alimentarios, ferreterías, comercializadoras) y asignar cada empresa válida a **6 verticales industriales** y **4 tipos de sitio (`site_type`)**:
-- **`ia-datos`** *(IA, Datos y Software)*
-- **`automatizacion-robotica`** *(Automatización y Robótica)*
-- **`automotriz-aeroespacial`** *(Automotriz y Aeroespacial)*
-- **`electronica`** *(Electrónica y Embebidos)*
-- **`logistica-retail`** *(Logística y Retail Tech)*
-- **`fintech-telecom`** *(FinTech y Telecom)*
+Como el proceso es automatizado y no una revisión manual empresa por empresa, hay limitaciones claras para interpretar el mapa correctamente. El DENUE registra personal físico en cada domicilio, así que las startups pequeñas que trabajan de forma remota rara vez aparecen a menos que cuenten con registro en RENIECYT. Además, el INEGI agrupa el estrato más grande simplemente como "251 y más personas", por lo que una planta de 300 empleados y un campus de 4,000 tienen el mismo tipo de tamaño. Por último, el mapa refleja los cortes publicados por ambas instituciones y no cambios en tiempo real. Si detectas algún dato incorrecto, desde la tarjeta de cualquier empresa puedes abrir un reporte directo en GitHub.
 
-### 3. Niveles de Confianza y Trazabilidad (`scripts/v4_stage6_finalize.py`)
-Cada establecimiento validado recibe trazabilidad explícita (`why_included`) y se separa automáticamente en **`Tier 1 (Alta Confianza)`** (respaldado por $\ge 2$ señales independientes; visible por defecto en el mapa) y **`Tier 2 (Exploratoria)`** (activable opcionalmente desde el menú de filtros), indexándose en PostgreSQL/PostGIS (`SRID 4326`).
+## Correr el proyecto en local
 
-## Limitaciones Metodológicas
+Necesitas **Python 3.10+**, **Node.js 18+**, una base de datos **PostgreSQL con PostGIS** (local o en un servicio como Neon) y una clave gratuita de mapas base (por ejemplo, de Stadia Maps).
 
-1. **Clasificación automatizada sin auditoría manual exhaustiva:** El filtrado y etiquetado operan mediante reglas deterministas censales, cruce con RENIECYT, metadatos de portadas web e inferencia LLM local; la certidumbre se comunica mediante niveles *Tier 1* vs. *Tier 2*.
-2. **Sesgo frente a startups 100% remotas:** El DENUE contabiliza personal físico en sitio, por lo que equipos remotos pequeños (0–5 personas) pueden no figurar salvo que estén inscritos en RENIECYT.
-3. **Tope censal de plantilla (`251 y más personas`):** El INEGI agrupa en el mismo estrato plantas de 300 empleados y campus de 5,000; se recomienda apoyarse en la etiqueta de tipo de sitio (*Centro I+D / Diseño*, *Hub de Software*, *Manufactura Avanzada*).
-4. **Desfase temporal de registros:** Los datos reflejan cortes periódicos del DENUE y el corte público de marzo de 2024 del RENIECYT.
+Clona el repositorio y configura las variables de entorno:
 
-## Ejecutar el Proyecto de Forma Local
-
-Las siguientes instrucciones lanzan el Frontend y Backend de manera independiente.
-
-### Requisitos Previos
-* **Python 3.10+**
-* **Node.js 18+**
-* Instancia de **PostgreSQL** con PostGIS instalado (o usar un servicio serverless como Neon).
-* Un **API Key** para los mapas base (por ejemplo, Stadia Maps, o Mapbox).
-
-### Clonar el Repositorio
 ```bash
 git clone https://github.com/jhermosillad/TecnoTlalli.git
 cd TecnoTlalli
 ```
 
-### Configurar Variables de Entorno
-Crea un archivo `.env` en la raíz del proyecto:
+En la raíz del proyecto crea un archivo `.env` para el backend:
+
 ```ini
-# /TecnoTlalli/.env
 DATABASE_URL=postgresql://usuario:password@host/nombre_db?sslmode=require
 ```
 
-Crea un archivo `.env.local` dentro de la carpeta `frontend`:
+Y dentro de `frontend/` crea un archivo `.env.local`:
+
 ```ini
-# /TecnoTlalli/frontend/.env.local
-NEXT_PUBLIC_MAP_API_KEY=tu_clave_de_api_aqui
+NEXT_PUBLIC_MAP_API_KEY=tu_clave_de_api
 NEXT_PUBLIC_API_URL=http://127.0.0.1:8000
 ```
 
-### Iniciar el Backend
-```bash
+Para levantar la API en una terminal:
 
+```bash
 python3 -m venv .venv
 source .venv/bin/activate
-
 pip install -r requirements.txt
-
 uvicorn backend.main:app --reload
 ```
-La API estará corriendo en: `http://127.0.0.1:8000`.
 
-### Iniciar el Frontend
+Y en otra terminal levanta la interfaz web:
+
 ```bash
 cd frontend
-
 npm install
-
 npm run dev
 ```
-La interfaz estará disponible en `http://localhost:3000`.
 
-## Aviso Legal
+La aplicación abrirá en `http://localhost:3000` conectada a `http://127.0.0.1:8000`.
 
-Este proyecto es completamente independiente y de código abierto. No está afiliado, respaldado ni relacionado de ninguna forma con el Gobierno de México, el INEGI, ni con ninguna otra institución oficial.
+## Aviso legal
 
-TecnoTlalli es una iniciativa personal sin fines de lucro. No cuenta con financiamiento de ninguna organización, empresa o gobierno, y no genera ingresos monetarios, ni de la plataforma, ni del uso de los datos que presenta.
+TecnoTlalli es un proyecto personal, independiente, de código abierto y sin fines de lucro. No tiene afiliación ni respaldo del Gobierno de México, del INEGI ni de ninguna institución pública o privada, y no genera ingresos por la plataforma ni por los datos mostrados.
 
-Los datos utilizados en TecnoTlalli provienen del INEGI (DENUE) y se rigen por los [Términos de Uso de Datos Abiertos del INEGI](https://www.inegi.org.mx/app/api/denue/terminos.html). TecnoTlalli no reclama derechos de propiedad sobre los datos originales, únicamente sobre el código, el pipeline de procesamiento y las transformaciones generadas a partir de ellos.
+Los registros originales provienen de fuentes abiertas del INEGI y se utilizan conforme a los [Términos de Libre Uso de Datos Abiertos del INEGI](https://www.inegi.org.mx/app/api/denue/terminos.html). El repositorio únicamente comparte el código y el procesamiento aplicado sobre dichos datos públicos.
