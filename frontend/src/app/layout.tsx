@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   title: "TecnoTlalli",
   description: "Mapa del panorama tecnológico de México",
   icons: {
-    icon: "/logo.svg",
+    icon: "/logo_bro.png",
   },
 };
 

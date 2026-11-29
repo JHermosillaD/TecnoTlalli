@@ -1,14 +1,18 @@
 "use client";
 
 import Image from "next/image";
-import { useState, useEffect, useRef, useMemo } from "react";
+import dynamic from "next/dynamic";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import MapGL, { Marker, NavigationControl, GeolocateControl, MapRef } from "react-map-gl/maplibre";
 import useSupercluster from "use-supercluster";
 import { Space_Grotesk, Inter, IBM_Plex_Mono } from "next/font/google";
-import { Search, MapPin, Building2, Globe, ChevronRight, X, Compass, Layers, Info, AlertTriangle, Navigation, Filter, Check, Download, FileText, FileSpreadsheet } from "lucide-react";
+import { Search, MapPin, Building2, Globe, ChevronRight, X, Compass, Layers, Box, Info, AlertTriangle, Navigation, Filter, Check, Download, FileText, FileSpreadsheet } from "lucide-react";
 import "maplibre-gl/dist/maplibre-gl.css";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import type { Hover3DInfo } from "../components/Deck3DOverlay";
+
+const Deck3DOverlay = dynamic(() => import("../components/Deck3DOverlay"), { ssr: false });
 
 const CATEGORY_LABELS: Record<string, string> = {
   "ia-datos": "IA, Datos y Software",
@@ -21,11 +25,11 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 const CATEGORY_COLORS: Record<string, string> = {
   "ia-datos": "#8DB355",
-  "automatizacion-robotica": "#FFD166",
-  "automotriz-aeroespacial": "#E63946",
-  "electronica": "#2A9D8F",
-  "logistica-retail": "#F4A261",
-  "fintech-telecom": "#A8DADC",
+  "automatizacion-robotica": "#FACC15",
+  "automotriz-aeroespacial": "#EF4444",
+  "electronica": "#10B981",
+  "logistica-retail": "#F97316",
+  "fintech-telecom": "#D946EF",
 };
 
 const ALL_CATEGORIES = Object.keys(CATEGORY_LABELS);
@@ -140,74 +144,6 @@ function getDistanceFromLatLonInKm(lat1: number, lon1: number, lat2: number, lon
 }
 
 
-function computeConvexHull(points: {latitude: number, longitude: number}[]) {
-  const uniquePts: any[] = [];
-  const seen = new Set();
-  for (const p of points) {
-    const key = `${p.longitude},${p.latitude}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      uniquePts.push(p);
-    }
-  }
-
-  const generateDiamond = () => {
-    const cLat = points.reduce((sum, p) => sum + p.latitude, 0) / points.length;
-    const cLng = points.reduce((sum, p) => sum + p.longitude, 0) / points.length;
-    const offset = 0.005; 
-    return [
-      [cLng, cLat + offset],
-      [cLng + offset, cLat],
-      [cLng, cLat - offset],
-      [cLng - offset, cLat],
-      [cLng, cLat + offset]
-    ];
-  };
-
-  if (uniquePts.length < 3) return generateDiamond();
-
-  const pts = [...uniquePts].sort((a, b) => a.longitude === b.longitude ? a.latitude - b.latitude : a.longitude - b.longitude);
-  
-  const cross = (o: any, a: any, b: any) => {
-    return (a.longitude - o.longitude) * (b.latitude - o.latitude) - (a.latitude - o.latitude) * (b.longitude - o.longitude);
-  };
-
-  const lower = [];
-  for (let i = 0; i < pts.length; i++) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], pts[i]) <= 0) {
-      lower.pop();
-    }
-    lower.push(pts[i]);
-  }
-
-  const upper = [];
-  for (let i = pts.length - 1; i >= 0; i--) {
-    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], pts[i]) <= 0) {
-      upper.pop();
-    }
-    upper.push(pts[i]);
-  }
-
-  upper.pop();
-  lower.pop();
-  const hull = lower.concat(upper).map((p: any) => [p.longitude, p.latitude]);
-  
-  if (hull.length < 3) return generateDiamond();
-  
-  function closeRing(points: number[][]): number[][] {
-    const first = points[0];
-    const last = points[points.length - 1];
-    if (first[0] !== last[0] || first[1] !== last[1]) {
-      return [...points, first];
-    }
-    return points;
-  }
-  
-  const closedHull = closeRing(hull);
-  if (closedHull.length < 4) return generateDiamond();
-  return closedHull;
-}
-
 export default function Home() {
 
   const mapRef = useRef<MapRef>(null);
@@ -223,7 +159,10 @@ export default function Home() {
   const [sectorFilter, setSectorFilter] = useState<string[]>([]);
   const [includeExploratory, setIncludeExploratory] = useState(false);
   const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
-  const [isCorridorLayerActive, setIsCorridorLayerActive] = useState(false);
+  const [breakdownTab, setBreakdownTab] = useState<"sectors" | "cities">("sectors");
+  const [isLegendOpen, setIsLegendOpen] = useState(true);
+  const [is3DMode, setIs3DMode] = useState(false);
+  const [hover3D, setHover3D] = useState<Hover3DInfo | null>(null);
   const [isExportarModalOpen, setIsExportarModalOpen] = useState(false);
 
   const [loading, setLoading] = useState(false);
@@ -318,7 +257,7 @@ export default function Home() {
     setIsDropdownOpen(false);
   };
 
-  const handleCompanySelect = (comp: Company) => {
+  const handleCompanySelect = useCallback((comp: Company) => {
     setSeleccionadoCompany(comp);
     setIsDropdownOpen(false);
     if (comp.longitude && comp.latitude) {
@@ -328,6 +267,17 @@ export default function Home() {
         duration: 600,
       });
     }
+  }, []);
+
+  const toggle3DMode = () => {
+    const next = !is3DMode;
+    setIs3DMode(next);
+    setHover3D(null);
+    mapRef.current?.easeTo({
+      pitch: next ? 52 : 0,
+      bearing: next ? -15 : 0,
+      duration: 900,
+    });
   };
 
   const visibleCompanies = useMemo(() => {
@@ -366,80 +316,68 @@ export default function Home() {
 
   const { clusters, supercluster } = useSupercluster({
     points: points as any,
-    bounds: bounds || [-180, -85, 180, 85],
+    bounds: is3DMode ? [-180, -85, 180, 85] : (bounds || [-180, -85, 180, 85]),
     zoom,
     options: { radius: 40, maxZoom: 14, minPoints: 20 }
   });
 
+  const handleExpand3DCluster = useCallback(
+    (clusterId: number, lng: number, lat: number) => {
+      if (!supercluster) return;
+      const expansionZoom = Math.min(supercluster.getClusterExpansionZoom(clusterId), 14);
+      mapRef.current?.easeTo({
+        center: [lng, lat],
+        zoom: expansionZoom,
+        pitch: 52,
+        bearing: -15,
+        duration: 600,
+      });
+    },
+    [supercluster]
+  );
+
   const topSectors = sectorCounts.slice(0, 6);
   const maxSectorCount = topSectors[0]?.[1] ?? 1;
 
-  interface CorridorCluster {
-    id: string;
-    centroid: [number, number];
-    name: string;
-    count: number;
-    polygon: number[][];
-    topSector?: string;
-  }
-
-  const corridors = useMemo(() => {
-    if (!isCorridorLayerActive || visibleCompanies.length === 0) return [];
-    
-    // Grid binning: ~5.5km
-    const GRID_SIZE = 0.05; 
-    const bins: Record<string, typeof visibleCompanies> = {};
-    
-    visibleCompanies.forEach(c => {
-      const gridLat = Math.round(c.latitude / GRID_SIZE) * GRID_SIZE;
-      const gridLng = Math.round(c.longitude / GRID_SIZE) * GRID_SIZE;
-      const key = `${gridLat.toFixed(3)},${gridLng.toFixed(3)}`;
-      if (!bins[key]) bins[key] = [];
-      bins[key].push(c);
-    });
-
-    const clusters: CorridorCluster[] = [];
-    
-    Object.entries(bins).forEach(([key, comps]) => {
-      if (comps.length >= 10) {
-        const avgLat = comps.reduce((sum, c) => sum + c.latitude, 0) / comps.length;
-        const avgLng = comps.reduce((sum, c) => sum + c.longitude, 0) / comps.length;
-        
-        const munCounts: Record<string, number> = {};
-        comps.forEach(c => {
-          if (c.mun_name) {
-            munCounts[c.mun_name] = (munCounts[c.mun_name] || 0) + 1;
-          }
-        });
-        let topMun = "Tech";
-        let maxMun = 0;
-        Object.entries(munCounts).forEach(([m, cnt]) => {
-          if (cnt > maxMun) { maxMun = cnt; topMun = m; }
-        });
-        
-        const secCounts: Record<string, number> = {};
-        comps.forEach(c => {
-          if (c.niche) secCounts[c.niche] = (secCounts[c.niche] || 0) + 1;
-        });
-        let topSec = "";
-        let maxSec = 0;
-        Object.entries(secCounts).forEach(([s, cnt]) => {
-          if (cnt > maxSec) { maxSec = cnt; topSec = s; }
-        });
-        
-        clusters.push({
-          id: key,
-          centroid: [avgLat, avgLng],
-          name: `${topMun} Hub`,
-          count: comps.length,
-          polygon: computeConvexHull(comps),
-          topSector: topSec
-        });
+  const topMunicipalities = useMemo(() => {
+    const map: Record<string, { label: string; count: number; sumLat: number; sumLng: number; secCounts: Record<string, number> }> = {};
+    for (const c of visibleCompanies) {
+      if (!c.mun_name || !c.latitude || !c.longitude) continue;
+      const key = `${c.mun_name}|${c.state_name || ""}`;
+      if (!map[key]) {
+        map[key] = { label: c.mun_name, count: 0, sumLat: 0, sumLng: 0, secCounts: {} };
       }
-    });
+      map[key].count += 1;
+      map[key].sumLat += Number(c.latitude);
+      map[key].sumLng += Number(c.longitude);
+      if (c.niche) {
+        map[key].secCounts[c.niche] = (map[key].secCounts[c.niche] || 0) + 1;
+      }
+    }
+    return Object.entries(map)
+      .map(([key, val]) => {
+        let topSector = "ia-datos";
+        let maxS = 0;
+        for (const [s, cnt] of Object.entries(val.secCounts)) {
+          if (cnt > maxS) {
+            maxS = cnt;
+            topSector = s;
+          }
+        }
+        return {
+          key,
+          name: val.label,
+          count: val.count,
+          lat: val.sumLat / val.count,
+          lng: val.sumLng / val.count,
+          topSector,
+        };
+      })
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 6);
+  }, [visibleCompanies]);
 
-    return clusters.sort((a, b) => b.count - a.count);
-  }, [visibleCompanies, isCorridorLayerActive]);
+  const maxMunCount = topMunicipalities[0]?.count ?? 1;
 
   
   const exportCSV = () => {
@@ -511,21 +449,24 @@ export default function Home() {
     setIsExportarModalOpen(false);
   };
 
-  const mapStyle = {
-    version: 8 as const,
-    sources: {
-      stadia_dark: {
-        type: "raster" as const,
-        tiles: [
-          `https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}.png?api_key=${process.env.NEXT_PUBLIC_MAP_API_KEY || ''}`
-        ],
-        tileSize: 256,
-        attribution: '&copy; Stadia Maps, &copy; OpenMapTiles &copy; OpenStreetMap contributors',
-        maxzoom: 20,
+  const mapStyle = useMemo(
+    () => ({
+      version: 8 as const,
+      sources: {
+        stadia_dark: {
+          type: "raster" as const,
+          tiles: [
+            `https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}.png?api_key=${process.env.NEXT_PUBLIC_MAP_API_KEY || ''}`
+          ],
+          tileSize: 256,
+          attribution: '&copy; Stadia Maps, &copy; OpenMapTiles &copy; OpenStreetMap contributors',
+          maxzoom: 20,
+        },
       },
-    },
-    layers: [{ id: "stadia-dark", type: "raster" as const, source: "stadia_dark" }],
-  };
+      layers: [{ id: "stadia-dark", type: "raster" as const, source: "stadia_dark" }],
+    }),
+    []
+  );
 
   return (
     <div
@@ -540,7 +481,7 @@ export default function Home() {
         <div className="flex flex-col lg:flex-row lg:items-center gap-4 lg:gap-6 px-6 py-3.5 justify-between">
           {/* Brand */}
           <div className="flex items-center space-x-3 flex-shrink-0">
-            <img src="/logo.svg" alt="TecnoTlalli Icon" className="w-14 h-14 object-contain" />
+            <img src="/logo_bro.png" alt="TecnoTlalli Icon" className="w-14 h-14 object-contain" />
             <div>
               <h1
                 className="text-3xl leading-tight tracking-tight"
@@ -549,7 +490,7 @@ export default function Home() {
                 TecnoTlalli
               </h1>
               <p className="text-sm hidden sm:block" style={{ color: TEXT_FAINT }}>
-                Mapa abierto de industria de alta ingeniería, IA, robótica y desarrollo tecnológico en México.
+                Plataforma de código abierto para mapear la industria sobre inteligencia artificial, robótica, alta ingeniería, y desarrollo tecnológico en México.
               </p>
             </div>
           </div>
@@ -640,38 +581,41 @@ export default function Home() {
             )}
           </div>
           
-          <div className="flex flex-col items-center sm:items-start hidden sm:flex">
-            <span className="text-[10px] uppercase font-bold tracking-wider mb-1" style={{ color: TEXT_FAINT }}>Activar Capa</span>
-            <button
-              onClick={() => setIsCorridorLayerActive(!isCorridorLayerActive)}
-              className="flex-shrink-0 flex items-center gap-2 px-3 py-2 rounded-sm transition-colors"
-              style={{
-                backgroundColor: isCorridorLayerActive ? BRAND_PRIMARY : PANEL_RAISED,
-                color: isCorridorLayerActive ? INK : TEXT_MUTED,
-                border: `1px solid ${isCorridorLayerActive ? BRAND_PRIMARY : HAIRLINE}`
-              }}
-              title="Alternar Clusters Tecnológicos"
+          <button
+            onClick={toggle3DMode}
+            className="flex-shrink-0 flex items-center gap-2 px-3 py-2.5 rounded-sm transition-colors"
+            style={{
+              backgroundColor: is3DMode ? BRAND_PRIMARY : PANEL_RAISED,
+              color: is3DMode ? INK : TEXT_MUTED,
+              border: `1px solid ${is3DMode ? BRAND_PRIMARY : HAIRLINE}`,
+            }}
+            title="Activar o desactivar Vista 3D"
+          >
+            <div
+              className="w-7 h-4 rounded-full relative transition-colors"
+              style={{ backgroundColor: is3DMode ? "rgba(0,0,0,0.28)" : HAIRLINE }}
             >
-              <div 
-                className="w-7 h-4 rounded-full relative transition-colors"
-                style={{ backgroundColor: isCorridorLayerActive ? BRAND_PRIMARY : HAIRLINE }}
-              >
-                <div 
-                  className="absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform"
-                  style={{ left: "2px", transform: isCorridorLayerActive ? "translateX(12px)" : "translateX(0)" }}
-                />
-              </div>
-              <span className="text-xs font-semibold">Ver Clusters Tecnológicos</span>
-            </button>
-          </div>
-          
+              <div
+                className="absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform"
+                style={{ left: "2px", transform: is3DMode ? "translateX(12px)" : "translateX(0)" }}
+              />
+            </div>
+            <span className="text-xs font-semibold">Vista 3D</span>
+          </button>
+
           <button
             onClick={() => setIsAboutOpen(true)}
-            className="flex-shrink-0 p-2 rounded-sm transition-colors hover:bg-white/10"
-            style={{ color: TEXT_MUTED }}
-            title="Acerca de TecnoTlalli"
+            className="flex-shrink-0 flex items-center gap-2 px-3 py-2.5 rounded-sm transition-colors hover:brightness-110"
+            style={{
+              backgroundColor: PANEL_RAISED,
+              color: TEXT_MUTED,
+              border: `1px solid ${HAIRLINE}`,
+            }}
+            title="Conoce el objetivo, fuentes de datos y metodología de TecnoTlalli"
           >
-            <Info className="w-5 h-5" />
+            <Info className="w-4 h-4 flex-shrink-0" style={{ color: BRAND_PRIMARY }} />
+            <span className="text-xs font-semibold sm:hidden">Acerca</span>
+            <span className="text-xs font-semibold hidden sm:inline">Más Información</span>
           </button>
         </div>
 
@@ -684,6 +628,7 @@ export default function Home() {
           <MapGL
             ref={mapRef}
             initialViewState={{ longitude: -102.5528, latitude: 23.6345, zoom: 4.5 }}
+            maxPitch={75}
             mapStyle={mapStyle}
             style={{ width: "100%", height: "100%" }}
             onMove={(evt) => {
@@ -696,6 +641,17 @@ export default function Home() {
               setBounds([mapB.getWest(), mapB.getSouth(), mapB.getEast(), mapB.getNorth()]);
             }}
           >
+            {is3DMode && (
+              <Deck3DOverlay
+                clusters={clusters}
+                supercluster={supercluster}
+                zoom={zoom}
+                selectedId={selectedCompany?.denue_id}
+                onSelectCompany={(c) => setSeleccionadoCompany(c)}
+                onExpandCluster={handleExpand3DCluster}
+                onHoverChange={setHover3D}
+              />
+            )}
             <NavigationControl position="top-right" />
             <GeolocateControl 
               position="top-right" 
@@ -709,39 +665,7 @@ export default function Home() {
 
 
 
-            {isCorridorLayerActive && corridors.map((cluster) => (
-              <Marker
-                key={cluster.id}
-                latitude={cluster.centroid[0]}
-                longitude={cluster.centroid[1]}
-                anchor="center"
-              >
-                <div className="relative flex items-center justify-center cursor-default pointer-events-none">
-                  {/* Dynamic CSS Glow */}
-                  <div 
-                    className="absolute rounded-full pointer-events-none"
-                    style={{
-                      width: Math.min(600, 100 + (cluster.count * 8)) + 'px',
-                      height: Math.min(600, 100 + (cluster.count * 8)) + 'px',
-                      backgroundColor: getPaletteColor(cluster.topSector),
-                      opacity: Math.min(0.35, 0.15 + (cluster.count / 150)),
-                      filter: 'blur(25px)'
-                    }}
-                  />
-                  <div 
-                    className="relative z-10 px-3 py-1.5 rounded-full flex items-center space-x-2 shadow-xl backdrop-blur-md"
-                    style={{ backgroundColor: `${PANEL}E8`, border: `1px solid ${HAIRLINE}` }}
-                  >
-                    <Layers className="w-3.5 h-3.5" style={{ color: getPaletteColor(cluster.topSector) }} />
-                    <span className="text-[11px] font-medium whitespace-nowrap" style={{ color: TEXT }}>
-                      {cluster.name} <span style={{ color: TEXT_FAINT }}>({cluster.count})</span>
-                    </span>
-                  </div>
-                </div>
-              </Marker>
-            ))}
-
-            {clusters.map((cluster: any) => {
+            {!is3DMode && clusters.map((cluster: any) => {
               const [longitude, latitude] = cluster.geometry.coordinates;
               const { cluster: isCluster, point_count: pointCount } = cluster.properties;
 
@@ -765,14 +689,14 @@ export default function Home() {
                     }}
                   >
                     <div
-                      className="flex items-center justify-center rounded-full text-white font-bold cursor-pointer transition-transform hover:scale-110 shadow-md"
+                      className="flex items-center justify-center rounded-full font-bold cursor-pointer transition-transform hover:scale-110 shadow-md"
                       style={{
                         width: `${size}px`,
                         height: `${size}px`,
-                        backgroundColor: pointCount > 500 ? '#f28cb1' : pointCount > 50 ? '#f1f075' : '#8DB355',
-                        color: '#000000',
+                        backgroundColor: pointCount > 500 ? '#DBEAFE' : pointCount > 50 ? '#60A5FA' : '#2563EB',
+                        color: pointCount > 50 ? '#09090B' : '#FFFFFF',
                         fontSize: size > 40 ? '14px' : '11px',
-                        border: '2px solid #000000'
+                        border: '2px solid #101010'
                       }}
                     >
                       {pointCount}
@@ -783,6 +707,7 @@ export default function Home() {
 
               const company = cluster.properties.company;
               const isSeleccionado = selectedCompany?.denue_id === company.denue_id;
+              const isTier2 = company.confidence_tier === "tier_2_exploratory";
 
               return (
                 <Marker
@@ -800,8 +725,14 @@ export default function Home() {
                     style={{
                       width: isSeleccionado ? 16 : 10,
                       height: isSeleccionado ? 16 : 10,
-                      backgroundColor: isSeleccionado ? "#000000" : getPaletteColor(company.niche),
-                      border: `1.5px solid ${INK}`,
+                      backgroundColor: isSeleccionado ? "#FFFFFF" : getPaletteColor(company.niche),
+                      opacity: !isSeleccionado && isTier2 ? 0.38 : 1,
+                      border: isSeleccionado
+                        ? `2.5px solid ${INK}`
+                        : isTier2
+                        ? "1px dashed #E4E4E7"
+                        : `1.5px solid ${INK}`,
+                      boxShadow: isSeleccionado ? "0 0 0 2px #FFFFFF" : undefined,
                     }}
                     title={company.name}
                   />
@@ -813,98 +744,342 @@ export default function Home() {
 
         {}
 
-        {/* LEYENDA */}
-        <div
-          className="absolute bottom-6 left-6 z-20 rounded-sm px-3.5 py-3 backdrop-blur-xl hidden sm:block"
-          style={{ backgroundColor: `${PANEL}D9`, border: `1px solid ${HAIRLINE}` }}
-        >
-          <div className="flex items-center gap-1.5 mb-2">
-            <Layers className="w-3 h-3" style={{ color: TEXT_FAINT }} />
-            <span className="text-[10px] uppercase tracking-wider" style={{ color: TEXT_FAINT, fontFamily: "var(--font-mono)" }}>
-              Etiquetas
-            </span>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2 text-xs" style={{ color: TEXT_MUTED }}>
-              <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: BRAND_PRIMARY }} />
-              Empresas
-            </div>
-            <div className="flex items-center gap-2 text-xs" style={{ color: TEXT_MUTED }}>
-              <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: "#000000", border: `1px solid ${INK}` }} />
-              Selección
-            </div>
-          </div>
-        </div>
-
-        {/* SECTOR BREAKDOWN */}
-        {topSectors.length > 0 && !selectedCompany && (
+        {/* FLOATING 3D HOVER TOOLTIP */}
+        {is3DMode && hover3D && (
           <div
-            className="absolute bottom-14 right-6 z-20 w-64 rounded-sm px-4 py-3.5 backdrop-blur-xl hidden md:block"
-            style={{ backgroundColor: `${PANEL}D9`, border: `1px solid ${HAIRLINE}` }}
+            className="pointer-events-none absolute z-30 rounded-sm px-3.5 py-2.5 shadow-2xl backdrop-blur-xl max-w-xs"
+            style={{
+              left: Math.min(hover3D.x + 14, (typeof window !== "undefined" ? window.innerWidth - 290 : hover3D.x + 14)),
+              top: Math.max(12, hover3D.y - 16),
+              backgroundColor: `${PANEL}F2`,
+              border: `1px solid ${HAIRLINE}`,
+            }}
           >
-            <span className="text-[10px] uppercase tracking-wider" style={{ color: TEXT_FAINT, fontFamily: "var(--font-mono)" }}>
-              Desglose por sector
-            </span>
-            <div className="mt-2.5 flex flex-col gap-2">
-              {topSectors.map(([sector, count], i) => (
-                <div key={sector}>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs truncate pr-2" style={{ color: TEXT_MUTED }}>
-                      {getCategoryLabel(sector)}
-                    </span>
-                    <span className="text-xs flex-shrink-0" style={{ fontFamily: "var(--font-mono)", color: TEXT_FAINT }}>
-                      {count}
-                    </span>
-                  </div>
-                  <div className="h-1 rounded-full overflow-hidden" style={{ backgroundColor: HAIRLINE }}>
-                    <div
-                      className="h-full rounded-full"
-                      style={{
-                        width: `${(count / maxSectorCount) * 100}%`,
-                        backgroundColor: getPaletteColor(sector),
-                          opacity: Math.max(1 - (i * 0.15), 0.25),
-                      }}
-                    />
-                  </div>
+            {hover3D.kind === "cluster" ? (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[10px] uppercase tracking-wider font-semibold" style={{ color: "#60A5FA", fontFamily: "var(--font-mono)" }}>
+                    Clúster 3D
+                  </span>
+                  <span className="text-xs font-semibold" style={{ color: TEXT, fontFamily: "var(--font-mono)" }}>
+                    {hover3D.clusterCount} empresas
+                  </span>
                 </div>
-              ))}
-            </div>
+                {hover3D.topVerticals && hover3D.topVerticals.length > 0 && (
+                  <div className="flex flex-col gap-1 pt-1 border-t" style={{ borderColor: HAIRLINE }}>
+                    {hover3D.topVerticals.map(([vert, cnt]) => (
+                      <div key={vert} className="flex items-center justify-between text-[11px] gap-3">
+                        <div className="flex items-center gap-1.5 truncate">
+                          <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: getPaletteColor(vert) }} />
+                          <span className="truncate" style={{ color: TEXT_MUTED }}>{getCategoryLabel(vert)}</span>
+                        </div>
+                        <span style={{ color: TEXT_FAINT, fontFamily: "var(--font-mono)" }}>{cnt}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <p className="text-[10px] pt-0.5" style={{ color: TEXT_FAINT }}>
+                  Clic para desglosar clúster
+                </p>
+              </div>
+            ) : hover3D.company ? (
+              <div className="space-y-1">
+                <p className="text-xs font-semibold leading-snug" style={{ color: TEXT }}>
+                  {hover3D.company.name}
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <span
+                    className="px-1.5 py-0.5 rounded-sm text-[10px] font-semibold"
+                    style={{ backgroundColor: PANEL_RAISED, color: getPaletteColor(hover3D.company.niche), border: `1px solid ${HAIRLINE}` }}
+                  >
+                    {getCategoryLabel(hover3D.company.niche)}
+                  </span>
+                  {hover3D.company.site_type && SITE_TYPE_LABELS[hover3D.company.site_type] && (
+                    <span className="text-[10px]" style={{ color: TEXT_MUTED }}>
+                      {SITE_TYPE_LABELS[hover3D.company.site_type]}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 text-[10px] pt-0.5" style={{ color: TEXT_FAINT, fontFamily: "var(--font-mono)" }}>
+                  {hover3D.company.company_size && <span>{hover3D.company.company_size}</span>}
+                  <span>·</span>
+                  <span style={{ color: hover3D.company.confidence_tier === "tier_1_high" ? "#F4F4F5" : "#A1A1AA" }}>
+                    {hover3D.company.confidence_tier === "tier_1_high" ? "Tier 1 (Sólido)" : "Tier 2 (Traslúcido)"}
+                  </span>
+                  {hover3D.company.why_included?.includes("reniecyt_inscripcion") && (
+                    <>
+                      <span>·</span>
+                      <span style={{ color: "#E4E4E7" }}>RENIECYT</span>
+                    </>
+                  )}
+                </div>
+              </div>
+            ) : null}
           </div>
         )}
 
-        {/* CORRIDOR RANKED PANEL */}
-        {isCorridorLayerActive && corridors.length > 0 && !selectedCompany && (
-          <div
-            className="absolute top-24 right-6 z-20 w-64 rounded-sm px-4 py-3.5 backdrop-blur-xl hidden md:block animate-in fade-in slide-in-from-right-4 duration-300"
-            style={{ backgroundColor: `${PANEL}D9`, border: `1px solid ${HAIRLINE}` }}
+        {/* VISUAL LEGEND / SIMBOLOGÍA CARD */}
+        <div
+          className="absolute bottom-6 left-4 sm:left-6 z-20 rounded-sm backdrop-blur-xl transition-all duration-200"
+          style={{
+            width: isLegendOpen ? "min(352px, calc(100vw - 2rem))" : "auto",
+            backgroundColor: `${PANEL}E6`,
+            border: `1px solid ${HAIRLINE}`,
+          }}
+        >
+          <button
+            onClick={() => setIsLegendOpen(!isLegendOpen)}
+            className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-white/5 transition-colors"
+            title={isLegendOpen ? "Minimizar simbología" : "Mostrar simbología del mapa"}
           >
-            <span className="text-[10px] uppercase tracking-wider" style={{ color: TEXT_FAINT, fontFamily: "var(--font-mono)" }}>
-              Corredores Tecnológicos Detectados
-            </span>
-            <div className="mt-2.5 flex flex-col gap-2 max-h-60 overflow-y-auto">
-              {corridors.slice(0, 8).map((cluster, i) => (
-                <div key={cluster.id}>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs truncate pr-2" style={{ color: TEXT_MUTED }}>
-                      {cluster.name}
-                    </span>
-                    <span className="text-xs flex-shrink-0" style={{ fontFamily: "var(--font-mono)", color: TEXT_FAINT }}>
-                      {cluster.count}
-                    </span>
-                  </div>
-                  <div className="h-1 rounded-full overflow-hidden" style={{ backgroundColor: HAIRLINE }}>
+            <div className="flex items-center gap-2.5">
+              {is3DMode ? (
+                <Box className="w-4 h-4 flex-shrink-0" style={{ color: "#E4E4E7" }} />
+              ) : (
+                <Layers className="w-4 h-4 flex-shrink-0" style={{ color: "#E4E4E7" }} />
+              )}
+              <span className="text-xs uppercase tracking-wider font-semibold" style={{ color: TEXT, fontFamily: "var(--font-mono)" }}>
+                Código de Color de Vista {is3DMode ? "3D" : "2D"}
+              </span>
+            </div>
+            <ChevronRight
+              className="w-4 h-4 transition-transform duration-200"
+              style={{
+                color: TEXT_FAINT,
+                transform: isLegendOpen ? "rotate(90deg)" : "rotate(-90deg)",
+              }}
+            />
+          </button>
+
+          {isLegendOpen && (
+            <div className="px-4 pb-4 pt-2.5 space-y-3.5 border-t" style={{ borderColor: HAIRLINE }}>
+              {/* 1. Cluster Color Scale (Exclusively Blue) */}
+              <div>
+                <span className="text-[11px] uppercase tracking-wider block mb-2" style={{ color: TEXT_FAINT, fontFamily: "var(--font-mono)" }}>
+                  {is3DMode ? "Torres Agrupadas" : "Clústeres"}
+                </span>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { bg: "#2563EB", fg: "#FFFFFF", label: "< 50" },
+                    { bg: "#60A5FA", fg: "#09090B", label: "50–500" },
+                    { bg: "#DBEAFE", fg: "#09090B", label: "500+" },
+                  ].map((tier) => (
                     <div
-                      className="h-full rounded-full"
-                      style={{
-                        width: `${(cluster.count / (corridors[0]?.count || 1)) * 100}%`,
-                        backgroundColor: getPaletteColor(cluster.topSector),
-                        opacity: Math.max(1 - (i * 0.15), 0.25),
-                      }}
-                    />
+                      key={tier.label}
+                      className="flex items-center gap-2 px-2.5 py-1.5 rounded-sm"
+                      style={{ backgroundColor: PANEL_RAISED, border: `1px solid ${HAIRLINE}` }}
+                    >
+                      <span
+                        className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0"
+                        style={{ backgroundColor: tier.bg, color: tier.fg, border: "1px solid #101010" }}
+                      >
+                        #
+                      </span>
+                      <span className="text-xs font-medium whitespace-nowrap" style={{ color: TEXT_MUTED, fontFamily: "var(--font-mono)" }}>
+                        {tier.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 2. Individual Company Verticals (6 Exclusive Non-Blue Chromatic Hues) */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[11px] uppercase tracking-wider" style={{ color: TEXT_FAINT, fontFamily: "var(--font-mono)" }}>
+                    Sectores
+                  </span>
+                  {sectorFilter.length > 0 && (
+                    <button
+                      onClick={() => setSectorFilter([])}
+                      className="text-xs hover:underline"
+                      style={{ color: TEXT_MUTED }}
+                    >
+                      Todas
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 gap-1">
+                  {ALL_CATEGORIES.map((cat) => {
+                    const isActive = sectorFilter.length === 0 || sectorFilter.includes(cat);
+                    return (
+                      <button
+                        key={cat}
+                        onClick={() => {
+                          if (sectorFilter.includes(cat)) {
+                            setSectorFilter(sectorFilter.filter((s) => s !== cat));
+                          } else {
+                            setSectorFilter([...sectorFilter, cat]);
+                          }
+                        }}
+                        className="flex items-center justify-between px-2.5 py-1.5 rounded-sm text-left transition-all hover:bg-white/5"
+                        style={{ opacity: isActive ? 1 : 0.35 }}
+                        title="Clic para filtrar esta vertical"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className="w-3 h-3 rounded-full flex-shrink-0"
+                            style={{ backgroundColor: getPaletteColor(cat), boxShadow: `0 0 6px ${getPaletteColor(cat)}66` }}
+                          />
+                          <span className="text-[13px] truncate" style={{ color: TEXT_MUTED }}>
+                            {getCategoryLabel(cat)}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 3. Confidence & 3D Geometry Indicators (Neutral Achromatic Opacity/Form) */}
+              <div className="pt-2.5 border-t space-y-2.5" style={{ borderColor: HAIRLINE }}>
+                {/* Opacity indicator (applies in both 2D & 3D) */}
+                <div className="flex items-center justify-between text-xs" style={{ color: TEXT_MUTED }}>
+                  <span style={{ color: TEXT_FAINT }}>Confianza (Opacidad):</span>
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex items-center gap-1.5" title="Alta Confianza: color sólido al 100%">
+                      <span className="w-3 h-3 rounded-xs inline-block" style={{ backgroundColor: "#F4F4F5", border: "1px solid #101010" }} />
+                      Tier 1
+                    </span>
+                    <span className="flex items-center gap-1.5" title="Exploratoria: color traslúcido al 38%">
+                      <span className="w-3 h-3 rounded-xs inline-block" style={{ backgroundColor: "rgba(244,244,245,0.2)", border: "1px dashed #A1A1AA" }} />
+                      Tier 2
+                    </span>
+                    <span className="flex items-center gap-1.5" title="Empresa seleccionada actualmente">
+                      <span className="w-3 h-3 rounded-full inline-block" style={{ backgroundColor: "#FFFFFF", border: "1.5px solid #101010", boxShadow: "0 0 0 1px #FFFFFF" }} />
+                      Activa
+                    </span>
                   </div>
                 </div>
-              ))}
+
+                {/* Extra 3D visual encoding cues */}
+                {is3DMode && (
+                  <div className="space-y-2 pt-1">
+                    <div className="flex items-center justify-between text-xs" style={{ color: TEXT_MUTED }}>
+                      <span style={{ color: TEXT_FAINT }}>Altura cilindro:</span>
+                      <div className="flex items-end gap-1">
+                        <span className="text-[11px] mr-1" style={{ color: TEXT_FAINT, fontFamily: "var(--font-mono)" }}>0–5</span>
+                        <span className="w-2 h-2 rounded-t-xs" style={{ backgroundColor: "#D4D4D8" }} />
+                        <span className="w-2 h-3 rounded-t-xs" style={{ backgroundColor: "#D4D4D8" }} />
+                        <span className="w-2 h-4 rounded-t-xs" style={{ backgroundColor: "#D4D4D8" }} />
+                        <span className="w-2 h-5 rounded-t-xs" style={{ backgroundColor: "#D4D4D8" }} />
+                        <span className="text-[11px] ml-1" style={{ color: TEXT_MUTED, fontFamily: "var(--font-mono)" }}>251+</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between text-xs" style={{ color: TEXT_MUTED }}>
+                      <span style={{ color: TEXT_FAINT }}>Halo en piso:</span>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="w-4 h-4 rounded-full flex items-center justify-center"
+                          style={{ backgroundColor: "rgba(212,212,216,0.16)", border: "1px solid #A1A1AA" }}
+                        >
+                          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: "#E4E4E7" }} />
+                        </span>
+                        <span className="text-xs">Huella según tipo de sitio</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
+          )}
+        </div>
+
+        {/* SECTOR / MUNICIPALITY BREAKDOWN */}
+        {topSectors.length > 0 && !selectedCompany && (
+          <div
+            className="absolute bottom-14 right-6 z-20 w-[340px] rounded-sm px-5 py-4 backdrop-blur-xl hidden md:block"
+            style={{ backgroundColor: `${PANEL}E6`, border: `1px solid ${HAIRLINE}` }}
+          >
+            <div className="grid grid-cols-2 gap-2 pb-2.5 border-b" style={{ borderColor: HAIRLINE }}>
+              <button
+                onClick={() => setBreakdownTab("sectors")}
+                className="text-xs uppercase tracking-wider font-semibold px-3 py-1.5 rounded-sm transition-colors text-center"
+                style={{
+                  fontFamily: "var(--font-mono)",
+                  backgroundColor: breakdownTab === "sectors" ? PANEL_RAISED : "transparent",
+                  color: breakdownTab === "sectors" ? BRAND_PRIMARY : TEXT_FAINT,
+                }}
+              >
+                Sectores
+              </button>
+              <button
+                onClick={() => setBreakdownTab("cities")}
+                className="text-xs uppercase tracking-wider font-semibold px-3 py-1.5 rounded-sm transition-colors text-center"
+                style={{
+                  fontFamily: "var(--font-mono)",
+                  backgroundColor: breakdownTab === "cities" ? PANEL_RAISED : "transparent",
+                  color: breakdownTab === "cities" ? BRAND_PRIMARY : TEXT_FAINT,
+                }}
+              >
+                Top Municipios
+              </button>
+            </div>
+
+            {breakdownTab === "sectors" ? (
+              <div className="mt-3.5 flex flex-col gap-3">
+                {topSectors.map(([sector, count], i) => (
+                  <div key={sector}>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-[13px] font-medium truncate pr-2" style={{ color: TEXT_MUTED }}>
+                        {getCategoryLabel(sector)}
+                      </span>
+                      <span className="text-[13px] flex-shrink-0" style={{ fontFamily: "var(--font-mono)", color: TEXT_FAINT }}>
+                        {count}
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: HAIRLINE }}>
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${(count / maxSectorCount) * 100}%`,
+                          backgroundColor: getPaletteColor(sector),
+                          opacity: Math.max(1 - (i * 0.15), 0.25),
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="mt-3.5 flex flex-col gap-3">
+                {topMunicipalities.map((mun, i) => (
+                  <button
+                    key={mun.key}
+                    onClick={() => {
+                      mapRef.current?.flyTo({
+                        center: [mun.lng, mun.lat],
+                        zoom: 11.2,
+                        pitch: is3DMode ? 52 : 0,
+                        bearing: is3DMode ? -15 : 0,
+                        duration: 900,
+                      });
+                    }}
+                    className="text-left group transition-opacity hover:opacity-90"
+                    title={`Volar a ${mun.name}`}
+                  >
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-[13px] font-medium truncate pr-2 group-hover:underline" style={{ color: TEXT_MUTED }}>
+                        {mun.name}
+                      </span>
+                      <span className="text-[13px] flex-shrink-0" style={{ fontFamily: "var(--font-mono)", color: TEXT_FAINT }}>
+                        {mun.count}
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: HAIRLINE }}>
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${(mun.count / maxMunCount) * 100}%`,
+                          backgroundColor: getPaletteColor(mun.topSector),
+                          opacity: Math.max(1 - (i * 0.15), 0.25),
+                        }}
+                      />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -970,9 +1145,9 @@ export default function Home() {
                 <span
                   className="px-2 py-0.5 rounded-full text-[10px] font-medium"
                   style={{
-                    backgroundColor: PANEL_RAISED,
-                    color: selectedCompany.confidence_tier === "tier_1_high" ? BRAND_PRIMARY : "#FFD166",
-                    border: `1px solid ${HAIRLINE}`,
+                    backgroundColor: selectedCompany.confidence_tier === "tier_1_high" ? PANEL_RAISED : "transparent",
+                    color: selectedCompany.confidence_tier === "tier_1_high" ? "#F4F4F5" : "#A1A1AA",
+                    border: selectedCompany.confidence_tier === "tier_1_high" ? "1px solid #71717A" : "1px dashed #71717A",
                     fontFamily: "var(--font-mono)",
                   }}
                 >
@@ -1145,8 +1320,8 @@ export default function Home() {
                     <div
                       className="w-4 h-4 rounded flex items-center justify-center flex-shrink-0 transition-colors"
                       style={{
-                        backgroundColor: includeExploratory ? "#FFD166" : "transparent",
-                        border: `1px solid ${includeExploratory ? "#FFD166" : HAIRLINE}`,
+                        backgroundColor: includeExploratory ? "#F4F4F5" : "transparent",
+                        border: includeExploratory ? "1px solid #F4F4F5" : "1px dashed #A1A1AA",
                       }}
                     >
                       {includeExploratory && <Check className="w-3 h-3 text-black" />}
@@ -1173,7 +1348,7 @@ export default function Home() {
           {/* FOOTNOTE (Centered in Footer) */}
           <div className="hidden xl:flex flex-1 items-center justify-center px-4">
             <p className="text-sm tracking-wide text-center" style={{ color: TEXT_FAINT, fontFamily: "var(--font-mono)" }}>
-              "Observa cómo se ve realmente la industria tecnológica en México" &mdash; <a href="https://github.com/JHermosillaD" target="_blank" rel="noreferrer" className="hover:underline transition-colors" style={{ color: BRAND_PRIMARY }}>JHermosillaD</a>
+              "Explora el panorama de la industria tecnológica en México" &mdash; <a href="https://github.com/JHermosillaD" target="_blank" rel="noreferrer" className="hover:underline transition-colors" style={{ color: BRAND_PRIMARY }}>JHermosillaD</a>
             </p>
           </div>
 
@@ -1278,8 +1453,8 @@ export default function Home() {
           >
             <div className="sticky top-0 flex items-center justify-between p-5 border-b backdrop-blur-xl z-10" style={{ borderColor: HAIRLINE, backgroundColor: `${PANEL}E8` }}>
               <h2 className="text-lg font-semibold flex items-center gap-2" style={{ fontFamily: "var(--font-display)", color: TEXT }}>
-                <img src="/logo.svg" alt="TecnoTlalli" className="w-10 h-10 object-contain" />
-                Acerca de TecnoTlalli
+                <img src="/logo_bro.png" alt="TecnoTlalli" className="w-10 h-10 object-contain" />
+                  TecnoTlalli
               </h2>
               <button onClick={() => setIsAboutOpen(false)} className="p-1 rounded-sm transition-colors hover:bg-white/10" style={{ color: TEXT_FAINT }}>
                 <X className="w-5 h-5" />
@@ -1290,7 +1465,7 @@ export default function Home() {
               <section>
                 <h3 className="text-base font-medium mb-2" style={{ color: TEXT }}>Objetivo</h3>
                 <p>
-                  En náhuatl, "Tlalli" se traduce como "tierra"; <strong style={{ color: TEXT }}>TecnoTlalli</strong> representa la tierra de la tecnología. El proyecto mapea con datos abiertos y verificables dónde ocurre realmente la ingeniería avanzada, inteligencia artificial, robótica, electrónica, movilidad y desarrollo tecnológico de escala en la industria privada de México, dejando fuera micro-comercios, sucursales operativas y servicios tradicionales.
+                  En náhuatl, "Tlalli" se traduce como "tierra", <strong style={{ color: TEXT }}>TecnoTlalli</strong> representa la tierra de la tecnología. La plataforma busca mapear con datos abiertos y verificables dónde ocurre la inteligencia artificial, ingeniería avanzada, robótica, electrónica, y desarrollo tecnológico en la industria privada de México.
                 </p>
                 <a 
                   href="https://github.com/jhermosillad/TecnoTlalli" 
@@ -1305,22 +1480,22 @@ export default function Home() {
               </section>
 
               <section>
-                <h3 className="text-base font-medium mb-2" style={{ color: TEXT }}>Metodología (Arquitectura V4)</h3>
+                <h3 className="text-base font-medium mb-2" style={{ color: TEXT }}>Metodología</h3>
                 <p>
-                  Los datos base provienen de siete paquetes estratégicos del <strong style={{ color: TEXT }}>DENUE</strong> (<strong style={{ color: TEXT }}>INEGI</strong>: <code style={{ color: TEXT }}>31-33</code>, <code style={{ color: TEXT }}>43</code>, <code style={{ color: TEXT }}>48-49</code>, <code style={{ color: TEXT }}>51</code>, <code style={{ color: TEXT }}>52</code>, <code style={{ color: TEXT }}>54</code> y <code style={{ color: TEXT }}>55</code>) cruzados con el padrón vigente de empresas privadas del <strong style={{ color: TEXT }}>RENIECYT</strong> (<strong style={{ color: TEXT }}>SECIHTI</strong>, marzo 2024).
+                  Los datos base provienen del <strong style={{ color: TEXT }}>DENUE</strong> (<strong style={{ color: TEXT }}>INEGI</strong>: <code style={{ color: TEXT }}>31-33</code>, <code style={{ color: TEXT }}>43</code>, <code style={{ color: TEXT }}>48-49</code>, <code style={{ color: TEXT }}>51</code>, <code style={{ color: TEXT }}>52</code>, <code style={{ color: TEXT }}>54</code> y <code style={{ color: TEXT }}>55</code>) cruzados con el padrón de empresas privadas del <strong style={{ color: TEXT }}>RENIECYT</strong> (<strong style={{ color: TEXT }}>SECIHTI</strong>, marzo 2024).
                 </p>
                 <p className="mt-2">
-                  El pipeline agrupa filiales empresariales mediante <code style={{ color: TEXT }}>CLEE</code>, descarta centros comerciales y sucursales operativas, extrae metadatos reales de portadas web corporativas y clasifica cada establecimiento mediante un modelo de lenguaje local cuantizado (<code style={{ color: TEXT }}>Qwen3-8B</code>) con reglas deterministas anti-alucinación y niveles de confianza (<strong style={{ color: TEXT }}>Tier 1 Alta Confianza</strong> visible por defecto y <strong style={{ color: TEXT }}>Tier 2 Exploratoria</strong> opcional).
+                  El pipeline agrupa empresas mediante <code style={{ color: TEXT }}>CLEE</code>, descartando centros comerciales y demás sucursales operativas, extrae metadatos de portadas web y clasifica cada establecimiento mediante un modelo de lenguaje (<code style={{ color: TEXT }}>Qwen3-8B</code>) con medidas para mitigar las alucinaciones y establecer niveles de confianza (<strong style={{ color: TEXT }}>Tier 1 Alta Confianza</strong> visible por defecto y <strong style={{ color: TEXT }}>Tier 2 Exploratoria</strong> opcional).
                 </p>
               </section>
 
               <section>
-                <h3 className="text-base font-medium mb-2" style={{ color: TEXT }}>Limitaciones Metodológicas Explícitas</h3>
+                <h3 className="text-base font-medium mb-2" style={{ color: TEXT }}>Limitaciones Metodológicas</h3>
                 <ul className="list-disc pl-5 space-y-1.5 text-xs" style={{ color: TEXT_MUTED }}>
-                  <li><strong style={{ color: TEXT }}>Clasificación 100% automatizada:</strong> No existe auditoría manual empresa por empresa; la certidumbre se comunica mediante niveles multi-señal (Tier 1 vs. Tier 2) y etiquetas trazables de procedencia.</li>
-                  <li><strong style={{ color: TEXT }}>Sesgo contra startups 100% remotas:</strong> El DENUE mide personal físico en sitio; equipos remotos pequeños (0–5 personas) pueden no aparecer salvo que cuenten con registro RENIECYT.</li>
-                  <li><strong style={{ color: TEXT }}>Tope censal de plantilla (251+):</strong> El INEGI agrupa en un mismo estrato plantas de 300 personas y campus de 5,000; utiliza el tipo de sitio (Centro I+D, Hub de Software, Manufactura Avanzada) para distinguirlos.</li>
-                  <li><strong style={{ color: TEXT }}>Desfase temporal de padrones:</strong> Refleja cortes periódicos del DENUE y el corte público de marzo de 2024 del RENIECYT.</li>
+                  <li><strong style={{ color: TEXT }}>Clasificación automatizada:</strong> No se emplea auditoría manual.</li>
+                  <li><strong style={{ color: TEXT }}>Trabajo remoto:</strong> El DENUE mide personal físico en sitio, equipos remotos pequeños (0-5 personas) pueden no aparecer salvo que cuenten con registro RENIECYT.</li>
+                  <li><strong style={{ color: TEXT }}>Tope censal:</strong> El INEGI agrupa en un mismo estrato plantas de 300 personas y campus de 5,000 personas.</li>
+                  <li><strong style={{ color: TEXT }}>Desfase temporal:</strong> Sólo se consideraron cortes recientes del DENUE y el corte de marzo de 2024 del RENIECYT.</li>
                 </ul>
               </section>
 
@@ -1330,7 +1505,7 @@ export default function Home() {
                   <h3 className="font-semibold tracking-wide">AVISO LEGAL</h3>
                 </div>
                 <p style={{ color: TEXT_MUTED }}>
-                  Este proyecto es completamente independiente y de código abierto. No está <strong style={{ color: TEXT }}>afiliado</strong>, respaldado ni relacionado con el Gobierno de México o el INEGI.
+                  Este proyecto es completamente independiente y de código abierto. No está afiliado, respaldado ni relacionado con el Gobierno de México o el INEGI.
                 </p>
                 <p style={{ color: TEXT_MUTED }}>
                   TecnoTlalli es una iniciativa independiente sin fines de lucro. No está financiada por ninguna organización y no genera ingresos monetarios de esta plataforma ni de sus datos.
