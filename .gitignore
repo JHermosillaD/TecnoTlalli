@@ -2,4 +2,5 @@
 __pycache__
 .env
 data/
+raw_data/
 denue_00_54_csv/
