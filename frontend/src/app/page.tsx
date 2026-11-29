@@ -10,25 +10,30 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
-const ALL_CATEGORIES = [
-  "Software B2B y SaaS",
-  "Desarrollo de Software a la Medida",
-  "Desarrollo Web y Móvil",
-  "Ciberseguridad",
-  "Infraestructura Cloud y DevOps",
-  "Ciencia de Datos",
-  "Consultoría y Soporte TI",
-  "Hardware e Internet de las Cosas (IoT)",
-  "Tecnología Financiera (FinTech)",
-  "Educación Tecnológica (EdTech)",
-  "Tecnología en Salud (HealthTech)",
-  "Comercio Electrónico (E-commerce)",
-  "Automatización Industrial y Robótica",
-  "Cripto y Blockchain",
-  "Tecnología Legal (LegalTech)",
-  "Tecnología Gubernamental (GovTech)",
-  "AgriTech"
-];
+const CATEGORY_LABELS: Record<string, string> = {
+  "ia-datos": "IA, Datos y Software",
+  "automatizacion-robotica": "Automatización y Robótica",
+  "automotriz-aeroespacial": "Automotriz y Aeroespacial",
+  "electronica": "Electrónica y Embebidos",
+  "logistica-retail": "Logística y Retail Tech",
+  "fintech-telecom": "FinTech y Telecom",
+};
+
+const CATEGORY_COLORS: Record<string, string> = {
+  "ia-datos": "#8DB355",
+  "automatizacion-robotica": "#FFD166",
+  "automotriz-aeroespacial": "#E63946",
+  "electronica": "#2A9D8F",
+  "logistica-retail": "#F4A261",
+  "fintech-telecom": "#A8DADC",
+};
+
+const ALL_CATEGORIES = Object.keys(CATEGORY_LABELS);
+
+const getCategoryLabel = (str: string | undefined) => {
+  if (!str) return "Desconocido";
+  return CATEGORY_LABELS[str] || str;
+};
 
 // Type pairing: a geometric display face for the brand, a clean UI face for
 // body copy, and a monospace face reserved for anything numeric — counts,
@@ -55,7 +60,8 @@ const MEXICAN_PALETTE = [
 ];
 
 const getPaletteColor = (str: string | undefined) => {
-  if (!str || str === "Desconocido") return "#666666"; // Distinct gray for unknown sectors so they don't dominate with red
+  if (!str || str === "Desconocido") return "#666666";
+  if (CATEGORY_COLORS[str]) return CATEGORY_COLORS[str];
   let hash = 0;
   for (let i = 0; i < str.length; i++) {
     hash = str.charCodeAt(i) + ((hash << 5) - hash);
@@ -64,9 +70,46 @@ const getPaletteColor = (str: string | undefined) => {
 };
 
 
+const SITE_TYPE_LABELS: Record<string, string> = {
+  "design_rd": "Centro I+D / Diseño",
+  "software_hub": "Hub de Software / Datos",
+  "advanced_manufacturing": "Manufactura Avanzada",
+  "tech_ops_fulfillment": "Operaciones Tech / Logística",
+};
+
+const PROVENANCE_LABELS: Record<string, string> = {
+  "reniecyt_inscripcion": "RENIECYT Inscripción",
+  "reniecyt_preinscripcion": "RENIECYT Preinscripción",
+  "live_website_scraped": "Sitio Web Activo",
+  "enterprise_rd_sibling": "Grupo con filial I+D",
+  "industrial_or_tech_park": "Parque Industrial / Tech",
+  "large_scale_101plus": "101+ Empleados",
+  "llm_high_confidence": "Alta Confianza IA",
+  "llm_medium_confidence": "Confianza Media IA",
+};
+
+function formatProvenanceTag(tag: string): string {
+  if (PROVENANCE_LABELS[tag]) return PROVENANCE_LABELS[tag];
+  if (tag.startsWith("gazetteer:")) return `Líder Verificado (${tag.split(":")[1]})`;
+  if (tag.startsWith("public_ats:")) return `Vacantes ATS (${tag.split(":")[1]})`;
+  return tag;
+}
+
+function parseWhyIncluded(raw: string | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 interface Company {
   denue_id: string;
   name: string;
+  legal_name?: string;
+  company_size?: string;
   sector_code: string;
   sector_name: string;
   state_name: string;
@@ -74,7 +117,10 @@ interface Company {
   latitude: number;
   longitude: number;
   niche?: string;
-  ai_summary?: string;
+  site_type?: string;
+  tech_relevance?: string;
+  confidence_tier?: string;
+  why_included?: string;
 }
 
 function deg2rad(deg: number) {
@@ -175,6 +221,7 @@ export default function Home() {
   const [searchInput, setSearchInput] = useState("");
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [sectorFilter, setSectorFilter] = useState<string[]>([]);
+  const [includeExploratory, setIncludeExploratory] = useState(false);
   const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
   const [isCorridorLayerActive, setIsCorridorLayerActive] = useState(false);
   const [isExportarModalOpen, setIsExportarModalOpen] = useState(false);
@@ -233,16 +280,43 @@ export default function Home() {
 
   const filteredCities = availableCities.filter((c) => c.toLowerCase().includes(searchInput.toLowerCase()));
 
+  const matchingCompanies = useMemo(() => {
+    const q = searchInput.trim().toLowerCase();
+    if (q.length < 2) return [];
+    return companies
+      .filter((c) => (c.name && c.name.toLowerCase().includes(q)) || (c.legal_name && c.legal_name.toLowerCase().includes(q)))
+      .slice(0, 6);
+  }, [companies, searchInput]);
+
   const handleCitySelect = (city: string) => {
     setSearchInput(city);
     setCityFilter(city);
     setIsDropdownOpen(false);
   };
 
-  const visibleCompanies = useMemo(
-    () => (sectorFilter.length > 0 ? companies.filter((c) => c.niche && sectorFilter.includes(c.niche)) : companies),
-    [companies, sectorFilter]
-  );
+  const handleCompanySelect = (comp: Company) => {
+    setSeleccionadoCompany(comp);
+    setIsDropdownOpen(false);
+    if (comp.longitude && comp.latitude) {
+      mapRef.current?.easeTo({
+        center: [Number(comp.longitude), Number(comp.latitude)],
+        zoom: 14,
+        duration: 600,
+      });
+    }
+  };
+
+  const visibleCompanies = useMemo(() => {
+    return companies.filter((c) => {
+      if (!includeExploratory && c.confidence_tier === "tier_2_exploratory") {
+        return false;
+      }
+      if (sectorFilter.length > 0 && (!c.niche || !sectorFilter.includes(c.niche))) {
+        return false;
+      }
+      return true;
+    });
+  }, [companies, sectorFilter, includeExploratory]);
 
   // Desglose por sector, derived from whatever's currently loaded — powers both
   // the quick-filter chips and the sector-breakdown widget.
@@ -345,10 +419,12 @@ export default function Home() {
 
   
   const exportCSV = () => {
-    const headers = ["Name", "Niche", "Municipality", "State", "Latitude", "Longitude"];
+    const headers = ["Name", "Legal_Name", "Niche", "Size", "Municipality", "State", "Latitude", "Longitude"];
     const rows = visibleCompanies.map(c => [
       `"${(c.name || "").replace(/"/g, '""')}"`,
-      `"${(c.niche || "").replace(/"/g, '""')}"`,
+      `"${(c.legal_name || "").replace(/"/g, '""')}"`,
+      `"${getCategoryLabel(c.niche).replace(/"/g, '""')}"`,
+      `"${(c.company_size || "").replace(/"/g, '""')}"`,
       `"${(c.mun_name || "").replace(/"/g, '""')}"`,
       `"${(c.state_name || "").replace(/"/g, '""')}"`,
       c.latitude,
@@ -359,7 +435,7 @@ export default function Home() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `TecnoTlalli_Exportar_${cityFilter}.csv`;
+    link.download = `TecnoTlalli_Exportar_${cityFilter || "Mexico"}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -374,19 +450,20 @@ export default function Home() {
     
     doc.setFontSize(10);
     doc.setFont("helvetica", "normal");
-    doc.text(`Filtro de Ciudad: ${cityFilter}`, 14, 28);
+    doc.text(`Filtro de Ciudad: ${cityFilter || "Todo México"}`, 14, 28);
     doc.text(`Sectores Activos: ${sectorFilter.length > 0 ? sectorFilter.length + " seleccionados" : "Todos"}`, 14, 34);
     doc.text(`Total de Empresas: ${visibleCompanies.length}`, 14, 40);
 
     const tableData = visibleCompanies.map(c => [
       c.name || "",
-      c.niche || "",
-      c.mun_name || ""
+      getCategoryLabel(c.niche),
+      c.company_size || "",
+      `${c.mun_name || ""}, ${c.state_name || ""}`
     ]);
 
     autoTable(doc, {
       startY: 45,
-      head: [["Nombre", "Nicho", "Municipio"]],
+      head: [["Nombre", "Categoría", "Tamaño", "Ubicación"]],
       body: tableData,
       theme: 'grid',
       headStyles: { fillColor: [141, 179, 85] }, // Green
@@ -406,7 +483,7 @@ export default function Home() {
       );
     }
     
-    doc.save(`TecnoTlalli_Exportar_${cityFilter}.pdf`);
+    doc.save(`TecnoTlalli_Exportar_${cityFilter || "Mexico"}.pdf`);
     setIsExportarModalOpen(false);
   };
 
@@ -448,7 +525,7 @@ export default function Home() {
                 TecnoTlalli
               </h1>
               <p className="text-sm hidden sm:block" style={{ color: TEXT_FAINT }}>
-                Un proyecto de código abierto que busca mapear el panorama tecnológico en México usando datos oficiales del INEGI.
+                Mapa abierto de industria de alta ingeniería, IA, robótica y desarrollo tecnológico en México.
               </p>
             </div>
           </div>
@@ -478,7 +555,10 @@ export default function Home() {
               />
               {searchInput && (
                 <button
-                  onClick={() => setSearchInput("")}
+                  onClick={() => {
+                    setSearchInput("");
+                    if (cityFilter) setCityFilter("");
+                  }}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 transition-colors"
                   style={{ color: TEXT_FAINT }}
                 >
@@ -487,11 +567,29 @@ export default function Home() {
               )}
             </div>
 
-            {isDropdownOpen && filteredCities.length > 0 && (
+            {isDropdownOpen && (filteredCities.length > 0 || matchingCompanies.length > 0) && (
               <ul
-                className="absolute z-50 w-full mt-1.5 rounded-sm shadow-2xl max-h-60 overflow-y-auto"
+                className="absolute z-50 w-full mt-1.5 rounded-sm shadow-2xl max-h-72 overflow-y-auto"
                 style={{ backgroundColor: PANEL_RAISED, border: `1px solid ${HAIRLINE}` }}
               >
+                {matchingCompanies.map((comp) => (
+                  <li
+                    key={`comp-${comp.denue_id}`}
+                    onClick={() => handleCompanySelect(comp)}
+                    className="px-3.5 py-2.5 cursor-pointer flex items-center justify-between text-sm transition-colors"
+                    style={{ color: TEXT, borderBottom: `1px solid ${HAIRLINE}` }}
+                    onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = PANEL)}
+                    onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
+                  >
+                    <div className="flex items-center space-x-2 min-w-0">
+                      <Building2 className="w-3.5 h-3.5 flex-shrink-0" style={{ color: getPaletteColor(comp.niche) }} />
+                      <span className="truncate">{comp.name}</span>
+                    </div>
+                    <span className="text-[11px] ml-2 flex-shrink-0" style={{ color: TEXT_FAINT }}>
+                      {comp.mun_name}
+                    </span>
+                  </li>
+                ))}
                 {filteredCities.map((city) => (
                   <li
                     key={city}
@@ -508,12 +606,12 @@ export default function Home() {
               </ul>
             )}
 
-            {isDropdownOpen && searchInput && filteredCities.length === 0 && (
+            {isDropdownOpen && searchInput && filteredCities.length === 0 && matchingCompanies.length === 0 && (
               <div
                 className="absolute z-50 w-full mt-1.5 rounded-sm p-3 text-center text-sm"
                 style={{ backgroundColor: PANEL_RAISED, border: `1px solid ${HAIRLINE}`, color: TEXT_FAINT }}
               >
-                No se encontraron municipios.
+                No se encontraron municipios ni empresas.
               </div>
             )}
           </div>
@@ -728,7 +826,7 @@ export default function Home() {
                 <div key={sector}>
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-xs truncate pr-2" style={{ color: TEXT_MUTED }}>
-                      {sector}
+                      {getCategoryLabel(sector)}
                     </span>
                     <span className="text-xs flex-shrink-0" style={{ fontFamily: "var(--font-mono)", color: TEXT_FAINT }}>
                       {count}
@@ -800,38 +898,66 @@ export default function Home() {
               <X className="w-4.5 h-4.5" />
             </button>
 
-            <div className="flex items-center space-x-3 mb-4 pr-6">
+            <div className="flex items-center space-x-3 mb-3 pr-6">
               <div 
                 className="w-10 h-10 rounded-sm flex items-center justify-center flex-shrink-0 shadow-sm"
                 style={{ backgroundColor: PANEL_RAISED, border: `1px solid ${HAIRLINE}` }}
               >
-                <Building2 className="w-4.5 h-4.5" style={{ color: BRAND_PRIMARY }} />
+                <Building2 className="w-4.5 h-4.5" style={{ color: getPaletteColor(selectedCompany.niche) }} />
               </div>
-              <h3 className="font-semibold text-base leading-tight" style={{ color: TEXT }}>
-                {selectedCompany.name}
-              </h3>
+              <div className="min-w-0">
+                <h3 className="font-semibold text-base leading-tight" style={{ color: TEXT }}>
+                  {selectedCompany.name}
+                </h3>
+                {selectedCompany.legal_name && selectedCompany.legal_name !== selectedCompany.name && (
+                  <p className="text-xs mt-0.5 truncate" style={{ color: TEXT_FAINT }} title={selectedCompany.legal_name}>
+                    {selectedCompany.legal_name}
+                  </p>
+                )}
+              </div>
             </div>
 
-            {selectedCompany.niche && (
-              <div className="mb-4">
-                  <span 
-                    className="px-2 py-0.5 rounded-full text-[10px] font-semibold tracking-wide truncate max-w-[200px]"
-                    style={{ backgroundColor: PANEL_RAISED, color: BRAND_PRIMARY, border: `1px solid ${HAIRLINE}` }}
-                  >
-                  {selectedCompany.niche}
+            <div className="flex flex-wrap items-center gap-2 mb-4">
+              {selectedCompany.niche && (
+                <span 
+                  className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide"
+                  style={{ backgroundColor: PANEL_RAISED, color: getPaletteColor(selectedCompany.niche), border: `1px solid ${HAIRLINE}` }}
+                >
+                  {getCategoryLabel(selectedCompany.niche)}
                 </span>
-              </div>
-            )}
+              )}
+              {selectedCompany.site_type && SITE_TYPE_LABELS[selectedCompany.site_type] && (
+                <span
+                  className="px-2.5 py-0.5 rounded-full text-[11px]"
+                  style={{ backgroundColor: PANEL_RAISED, color: TEXT, border: `1px solid ${HAIRLINE}` }}
+                >
+                  {SITE_TYPE_LABELS[selectedCompany.site_type]}
+                </span>
+              )}
+              {selectedCompany.company_size && (
+                <span
+                  className="px-2.5 py-0.5 rounded-full text-[11px]"
+                  style={{ backgroundColor: PANEL_RAISED, color: TEXT_MUTED, border: `1px solid ${HAIRLINE}`, fontFamily: "var(--font-mono)" }}
+                >
+                  {selectedCompany.company_size}
+                </span>
+              )}
+              {selectedCompany.confidence_tier && (
+                <span
+                  className="px-2 py-0.5 rounded-full text-[10px] font-medium"
+                  style={{
+                    backgroundColor: PANEL_RAISED,
+                    color: selectedCompany.confidence_tier === "tier_1_high" ? BRAND_PRIMARY : "#FFD166",
+                    border: `1px solid ${HAIRLINE}`,
+                    fontFamily: "var(--font-mono)",
+                  }}
+                >
+                  {selectedCompany.confidence_tier === "tier_1_high" ? "Tier 1 · Alta Confianza" : "Tier 2 · Exploratoria"}
+                </span>
+              )}
+            </div>
 
             <div className="space-y-4">
-              {selectedCompany.ai_summary && (
-                <div className="p-3 rounded-sm" style={{ backgroundColor: PANEL_RAISED, border: `1px solid ${HAIRLINE}` }}>
-                  <p className="text-sm leading-relaxed italic" style={{ color: TEXT_MUTED }}>
-                    &ldquo;{selectedCompany.ai_summary}&rdquo;
-                  </p>
-                </div>
-              )}
-
               <div className="space-y-2.5 text-sm">
                 <div className="flex items-start space-x-2" style={{ color: TEXT_MUTED }}>
                   <MapPin className="w-4 h-4 mt-0.5 flex-shrink-0" style={{ color: TEXT_FAINT }} />
@@ -865,23 +991,45 @@ export default function Home() {
                 </div>
               </div>
 
-              <div className="pt-1">
-                <span className="text-[10px] uppercase tracking-wider block mb-1" style={{ color: TEXT_FAINT, fontFamily: "var(--font-mono)" }}>
-                  DENUE ID
-                </span>
-                <p className="text-xs" style={{ color: TEXT_MUTED, fontFamily: "var(--font-mono)" }}>
-                  {selectedCompany.denue_id}
-                </p>
+              {parseWhyIncluded(selectedCompany.why_included).length > 0 && (
+                <div className="pt-1">
+                  <span className="text-[10px] uppercase tracking-wider block mb-1.5" style={{ color: TEXT_FAINT, fontFamily: "var(--font-mono)" }}>
+                    Señales de Validación
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {parseWhyIncluded(selectedCompany.why_included).map((tag) => (
+                      <span
+                        key={tag}
+                        className="px-2 py-0.5 rounded-sm text-[11px]"
+                        style={{ backgroundColor: PANEL_RAISED, color: TEXT_MUTED, border: `1px solid ${HAIRLINE}` }}
+                      >
+                        {formatProvenanceTag(tag)}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="pt-2 flex items-center justify-between border-t" style={{ borderColor: HAIRLINE }}>
+                <div>
+                  <span className="text-[10px] uppercase tracking-wider block" style={{ color: TEXT_FAINT, fontFamily: "var(--font-mono)" }}>
+                    DENUE ID
+                  </span>
+                  <p className="text-xs" style={{ color: TEXT_MUTED, fontFamily: "var(--font-mono)" }}>
+                    {selectedCompany.denue_id}
+                  </p>
+                </div>
+                <a
+                  href={`https://github.com/JHermosillaD/TecnoTlalli/issues/new?title=${encodeURIComponent(`[Corrección] ${selectedCompany.name} (${selectedCompany.denue_id})`)}&body=${encodeURIComponent(`**DENUE ID:** ${selectedCompany.denue_id}\n**Nombre:** ${selectedCompany.name}\n**Razón Social:** ${selectedCompany.legal_name || ""}\n**Categoría actual:** ${selectedCompany.niche || ""}\n\n**Cambio sugerido / Motivo:**\n`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs hover:underline"
+                  style={{ color: BRAND_PRIMARY }}
+                >
+                  Reportar error / Sugerir ajuste
+                </a>
               </div>
             </div>
-
-            <button
-              className="mt-5 w-full py-2.5 rounded-sm text-sm font-medium transition-colors flex items-center justify-center space-x-2 group"
-              style={{ backgroundColor: PANEL_RAISED, border: `1px solid ${HAIRLINE}`, color: TEXT }}
-            >
-              <span>Ver perfil completo</span>
-              <ChevronRight className="w-4 h-4 transition-colors" style={{ color: TEXT_FAINT }} />
-            </button>
           </div>
         )}
       </main>
@@ -954,10 +1102,32 @@ export default function Home() {
                         >
                           {isSeleccionado && <Check className="w-3 h-3 text-white" />}
                         </div>
-                        <span className="text-xs truncate" title={sector}>{sector}</span>
+                        <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: getPaletteColor(sector) }} />
+                        <span className="text-xs truncate" title={getCategoryLabel(sector)}>{getCategoryLabel(sector)}</span>
                       </button>
                     );
                   })}
+                </div>
+                <div className="p-2 border-t" style={{ borderColor: HAIRLINE }}>
+                  <button
+                    onClick={() => setIncludeExploratory(!includeExploratory)}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-sm text-left transition-colors hover:bg-white/5"
+                    style={{ color: includeExploratory ? TEXT : TEXT_MUTED }}
+                  >
+                    <div className="flex flex-col">
+                      <span className="text-xs font-medium">Mostrar Tier 2 (Exploratorias)</span>
+                      <span className="text-[10px]" style={{ color: TEXT_FAINT }}>Empresas con 1 sola señal censal sin sitio web activo</span>
+                    </div>
+                    <div
+                      className="w-4 h-4 rounded flex items-center justify-center flex-shrink-0 transition-colors"
+                      style={{
+                        backgroundColor: includeExploratory ? "#FFD166" : "transparent",
+                        border: `1px solid ${includeExploratory ? "#FFD166" : HAIRLINE}`,
+                      }}
+                    >
+                      {includeExploratory && <Check className="w-3 h-3 text-black" />}
+                    </div>
+                  </button>
                 </div>
               </div>
             )}
@@ -1096,8 +1266,7 @@ export default function Home() {
               <section>
                 <h3 className="text-base font-medium mb-2" style={{ color: TEXT }}>Objetivo</h3>
                 <p>
-                  En náhuatl, "Tlalli" se traduce como "tierra", TecnoTlalli entonces representa la tierra de la tecnología. El nombre refleja la intención del proyecto de explorar el panorama tecnológico mexicano con datos reales y verificables, en lugar de en percepciones o narrativas subjetivas.  
-                  TecnoTlalli es un proyecto de mapeo de código abierto que busca poner al alcance de todos una visualización clara del panorama tecnológico actual de México. Filtrando los datos oficiales, el proyecto identifica dónde están ocurriendo realmente las actividades de desarrollo tecnológico en el país y qué tipo de empresas están involucradas.
+                  En náhuatl, "Tlalli" se traduce como "tierra"; <strong style={{ color: TEXT }}>TecnoTlalli</strong> representa la tierra de la tecnología. El proyecto mapea con datos abiertos y verificables dónde ocurre realmente la ingeniería avanzada, inteligencia artificial, robótica, electrónica, movilidad y desarrollo tecnológico de escala en la industria privada de México, dejando fuera micro-comercios, sucursales operativas y servicios tradicionales.
                 </p>
                 <a 
                   href="https://github.com/jhermosillad/TecnoTlalli" 
@@ -1112,14 +1281,23 @@ export default function Home() {
               </section>
 
               <section>
-                <h3 className="text-base font-medium mb-2" style={{ color: TEXT }}>Metodología</h3>
+                <h3 className="text-base font-medium mb-2" style={{ color: TEXT }}>Metodología (Arquitectura V4)</h3>
                 <p>
-                  Los datos provienen del <strong style={{ color: TEXT }}>DENUE</strong> (Directorio Estadístico Nacional de Unidades Económicas), proveniente del <strong style={{ color: TEXT }}>INEGI</strong> (Instituto Nacional de Estadística y Geografía). 
-                  Sin embargo, el INEGI clasifica las actividades económicas mediante códigos SCIAN, un esquema que termina agrupando empresas tecnológicas junto con servicios tradicionales muy distintos, como despachos contables, servicios fotográficos, o veterinarias, bajo las mismas categorías.
+                  Los datos base provienen de siete paquetes estratégicos del <strong style={{ color: TEXT }}>DENUE</strong> (<strong style={{ color: TEXT }}>INEGI</strong>: <code style={{ color: TEXT }}>31-33</code>, <code style={{ color: TEXT }}>43</code>, <code style={{ color: TEXT }}>48-49</code>, <code style={{ color: TEXT }}>51</code>, <code style={{ color: TEXT }}>52</code>, <code style={{ color: TEXT }}>54</code> y <code style={{ color: TEXT }}>55</code>) cruzados con el padrón vigente de empresas privadas del <strong style={{ color: TEXT }}>RENIECYT</strong> (<strong style={{ color: TEXT }}>SECIHTI</strong>, marzo 2024).
                 </p>
                 <p className="mt-2">
-                  TecnoTlalli aplica heurísticas de Procesamiento de Lenguaje Natural (NLP) para limpiar, clasificar y resumir automáticamente miles de registros, separando el panorama tecnológico real del ruido o información no relevante.
+                  El pipeline agrupa filiales empresariales mediante <code style={{ color: TEXT }}>CLEE</code>, descarta centros comerciales y sucursales operativas, extrae metadatos reales de portadas web corporativas y clasifica cada establecimiento mediante un modelo de lenguaje local cuantizado (<code style={{ color: TEXT }}>Qwen3-8B</code>) con reglas deterministas anti-alucinación y niveles de confianza (<strong style={{ color: TEXT }}>Tier 1 Alta Confianza</strong> visible por defecto y <strong style={{ color: TEXT }}>Tier 2 Exploratoria</strong> opcional).
                 </p>
+              </section>
+
+              <section>
+                <h3 className="text-base font-medium mb-2" style={{ color: TEXT }}>Limitaciones Metodológicas Explícitas</h3>
+                <ul className="list-disc pl-5 space-y-1.5 text-xs" style={{ color: TEXT_MUTED }}>
+                  <li><strong style={{ color: TEXT }}>Clasificación 100% automatizada:</strong> No existe auditoría manual empresa por empresa; la certidumbre se comunica mediante niveles multi-señal (Tier 1 vs. Tier 2) y etiquetas trazables de procedencia.</li>
+                  <li><strong style={{ color: TEXT }}>Sesgo contra startups 100% remotas:</strong> El DENUE mide personal físico en sitio; equipos remotos pequeños (0–5 personas) pueden no aparecer salvo que cuenten con registro RENIECYT.</li>
+                  <li><strong style={{ color: TEXT }}>Tope censal de plantilla (251+):</strong> El INEGI agrupa en un mismo estrato plantas de 300 personas y campus de 5,000; utiliza el tipo de sitio (Centro I+D, Hub de Software, Manufactura Avanzada) para distinguirlos.</li>
+                  <li><strong style={{ color: TEXT }}>Desfase temporal de padrones:</strong> Refleja cortes periódicos del DENUE y el corte público de marzo de 2024 del RENIECYT.</li>
+                </ul>
               </section>
 
               <section className="p-4 rounded-sm space-y-3" style={{ backgroundColor: PANEL_RAISED, border: `1px solid ${HAIRLINE}` }}>
